@@ -50,8 +50,8 @@ The coordinator owned the docs, the Spanish strings, and one cross-area fix.
 
 ## Open items
 
-- **Unverified against the live API:** Agent A assumed football-data v4 honours `ids` on `/matches` without its default today-only date window. If it doesn't, soccer reconciliation of older fixtures silently returns nothing; that is harmless, but it fixes nothing. Check with one call. The fallback is per-id `/matches/{id}`.
+- **Verified against the live API (2026-11-27):** football-data v4 drops its default today-only date window when `ids` is passed to `/matches`. The response's `filters` carries no `dateFrom`/`dateTo`, and one call with 46 ids returned all 46 matches, from 2026-08-22 to 2027-05-30. `getMatchesById` is correct as written; no per-id fallback is needed.
 - **Settlement doesn't take the balance lock.** It only credits, so it can't make a balance negative. A return that commits during a reset can leave the account at 1,000 plus that return instead of exactly 1,000. This is accepted.
 - **Kept enrichment facts aren't labelled stale.** They carry their older `observedAt`, but `EvidenceFact` has no per-fact stale flag. Adding one would mean a contract change.
-- **Optional indexes** if volume grows: an expression index on `games ((summary->>'status'))` and one on `wagers (scheduled_at, id)`.
+- **Optional indexes: not added (re-checked 2026-11-27, after the move to D1).** The status filter is already covered: `games.status` is a virtual column over `summary->>'$.status'` with `games_status_scheduled_at_idx`. SQLite's planner drives settlement from that index and does not use a `wagers (scheduled_at, id)` index even when one exists, so adding it would only cost writes. Production holds 141 games and 45 wagers. Re-check `EXPLAIN QUERY PLAN` if wagers reach the tens of thousands.
 - **No automated tests** (per `AGENTS.md`). The concurrency fixes (#2, #7, #8) were checked by reading the SQL. The ordering fixes (#1, #3, #9, #10) were checked with in-memory probes.

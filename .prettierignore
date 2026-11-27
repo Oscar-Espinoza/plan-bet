@@ -8,3 +8,5 @@ docs/cloudflare-migration-spec.md
 node_modules/
 migration-out/
 pnpm-lock.yaml
+.impeccable/
+.dashboard/

@@ -9,3 +9,13 @@ migration-out/
 .DS_Store
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Local implementation plans and agent notes (see docs/history.md)
+docs/implementation/
+
+# Local tool state and build artefacts
+.codex/config.toml
+.dashboard/
+.diagram-design
+.vercel/
+tsconfig.tsbuildinfo
