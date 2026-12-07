@@ -1376,6 +1376,11 @@ html.locale-pending .main-content {
   margin-top: 0.7rem;
 }
 
+/* A reply sits below its button, so arriving late it moves nothing tapped. */
+.side-form .button + .banner {
+  margin-top: 0.7rem;
+}
+
 .side-form .fine-print {
   margin: 0.5rem 0 0;
   text-align: center;
