@@ -49,6 +49,7 @@
     id="group-name"
     class="field"
     type="text"
+    enterkeyhint="done"
     bind:value={name}
     maxlength="80"
     required

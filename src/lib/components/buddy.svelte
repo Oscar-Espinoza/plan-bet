@@ -399,6 +399,7 @@
         bind:value={question}
         maxlength={MAX_QUESTION_CHARS}
         placeholder={i18n.t("What do you make of this one?")}
+        enterkeyhint="send"
         disabled={pending}
       />
       <Button type="submit" size="sm" disabled={pending || !question.trim()}>

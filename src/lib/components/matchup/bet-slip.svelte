@@ -404,9 +404,11 @@
           </button>
         {/each}
       </div>
-      {#if !selection}
-        <p class="bet-hint">{i18n.t("Tap any price below to start a bet.")}</p>
-      {/if}
+      <!-- Hidden, not removed, once a price is armed: removing it moved
+           every price up under the finger that had just tapped one. -->
+      <p class="bet-hint" style:visibility={selection ? "hidden" : undefined}>
+        {i18n.t("Tap any price below to start a bet.")}
+      </p>
       {#each openMarkets as item (item.id)}
         <div
           class="selection-market"

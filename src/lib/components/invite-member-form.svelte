@@ -59,10 +59,14 @@
     class="field"
     type="email"
     autocomplete="email"
+    enterkeyhint="send"
     bind:value={email}
     required
   />
 
+  <Button type="submit" size="sm" disabled={pending || !email.trim()}>
+    {i18n.t("Send invite")}
+  </Button>
   {#if error}
     {#key attempt}
       <Banner class="enter" tone="negative" role="alert">{i18n.t(error)}</Banner
@@ -74,8 +78,4 @@
       <Banner class="enter" tone="positive">{i18n.t(message)}</Banner>
     {/key}
   {/if}
-
-  <Button type="submit" size="sm" disabled={pending || !email.trim()}>
-    {i18n.t("Send invite")}
-  </Button>
 </form>

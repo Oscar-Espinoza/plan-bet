@@ -296,7 +296,12 @@
   content: " −";
 }
 
-.mp-deeper > summary:hover,
+@media (hover: hover) and (pointer: fine) {
+  .mp-deeper > summary:hover {
+    color: var(--club-lit);
+  }
+}
+
 .mp-deeper > summary:focus-visible {
   color: var(--club-lit);
 }
@@ -406,7 +411,12 @@
   content: " −";
 }
 
-.mp-aside > summary:hover,
+@media (hover: hover) and (pointer: fine) {
+  .mp-aside > summary:hover {
+    color: var(--club-lit);
+  }
+}
+
 .mp-aside > summary:focus-visible {
   color: var(--club-lit);
 }
@@ -449,7 +459,7 @@
 }
 
 .mp-empty-title {
-  font-family: var(--font-display);
+  font-family: var(--font-display-wide);
   font-size: clamp(2rem, 9vw, 3.25rem);
   font-variation-settings: "wdth" 118;
   font-weight: 800;
@@ -612,7 +622,7 @@
   overflow-wrap: anywhere;
   hyphens: auto;
   color: var(--chalk);
-  font-family: var(--font-display);
+  font-family: var(--font-display-wide);
   font-size: clamp(0.86rem, 4vw, 1rem);
   font-weight: 700;
   line-height: 1.05;
@@ -686,7 +696,9 @@
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: color 120ms /* --dur-fast */ var(--ease);
+  transition:
+    color 120ms /* --dur-fast */ var(--ease),
+    transform 120ms /* --dur-fast */ var(--ease);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -1407,7 +1419,11 @@
   font-family: var(--font-body);
   font-size: 0.75rem;
 }
-.discussion-actions button:hover:not(:disabled),
+@media (hover: hover) and (pointer: fine) {
+  .discussion-actions button:hover:not(:disabled) {
+    color: var(--club);
+  }
+}
 .discussion-reply-target button {
   color: var(--club);
 }
