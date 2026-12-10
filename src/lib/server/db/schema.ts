@@ -224,6 +224,11 @@ export const ingestionRuns = sqliteTable(
   },
   (table) => [
     index("ingestion_runs_recent_idx").on(table.provider, table.startedAt),
+    index("ingestion_runs_started_at_idx").on(
+      table.startedAt,
+      table.provider,
+      table.status,
+    ),
     uniqueIndex("ingestion_runs_active_lease_uidx")
       .on(table.provider, table.operation, table.scope)
       .where(sql`${table.status} = 'running'`),
@@ -362,6 +367,7 @@ export const buddyMessages = sqliteTable(
       table.conversation,
       table.createdAt,
     ),
+    index("buddy_messages_created_at_idx").on(table.createdAt),
     index("buddy_messages_session_day_idx")
       .on(table.sessionHash, table.createdAt)
       .where(sql`${table.role} = 'user'`),
@@ -552,6 +558,9 @@ export const creditEntries = sqliteTable(
       .where(sql`${table.kind} = 'grant'`),
     uniqueIndex("credit_entries_wager_return_uidx")
       .on(table.wagerId)
+      .where(sql`${table.kind} = 'return'`),
+    index("credit_entries_return_created_idx")
+      .on(table.createdAt, table.outcome)
       .where(sql`${table.kind} = 'return'`),
     check("credit_entries_kind_check", oneOf(table.kind, creditEntryKinds)),
     check(
