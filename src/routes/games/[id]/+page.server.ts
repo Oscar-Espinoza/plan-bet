@@ -2,20 +2,29 @@ import { error } from "@sveltejs/kit";
 import { isAuthConfigured, requireAccount } from "#lib/server/auth";
 import {
   commentPhase,
+  eligibleCommentGroupsQuery,
   listCommentThreads,
   pickPins,
 } from "#lib/server/data/game-comments";
-import { getCreditSummary } from "#lib/server/data/credits";
-import { listGroupsForUser } from "#lib/server/data/groups-repository";
+import { creditSummaryQuery, toSummary } from "#lib/server/data/credits";
+import {
+  groupsForUserQuery,
+  hydrateGroupsForUser,
+} from "#lib/server/data/groups-repository";
 import { toSlipWager } from "#lib/server/data/slip-wager";
 import { getGameDetail } from "#lib/server/data/sports-data";
 import { evaluateWagerAvailability } from "#lib/server/data/wagers";
 import {
-  getRecordSlices,
-  listGroupWagersForGame,
-  listWagersForGame,
+  groupWagersForGameQuery,
+  hydrateGroupWagerPicks,
+  hydrateJoinedWager,
+  hydrateRecordSlices,
   readGameForWager,
+  recordSlicesQuery,
+  wagersForGameQuery,
 } from "#lib/server/data/wagers-repository";
+import { getDatabase, runBatch } from "#lib/server/db/client";
+import type { GameSummary, Wager } from "#lib/server/domain/contracts";
 import { getTeam } from "#lib/server/domain/seed";
 import { getTranslation } from "#lib/server/locale";
 import { buildMatchView } from "#lib/shared/game-view";
@@ -27,79 +36,141 @@ import type { PageServerLoad } from "./$types";
 const DESCRIPTION =
   "Practice your calls on real upcoming Real Madrid, Barcelona, Yankees, and Red Sox fixtures: source-backed context, an AI buddy that reads the same facts, and a free-to-play bet simulator on fictional credits. Browsing needs no account. Not a sportsbook.";
 
-/**
- * Slip state comes from the games row, not the snapshot the rest of the page
- * may have cached. A seed-only route is unavailable. A started or finished
- * row is closed. Placement re-checks the same facts inside its batch.
- */
-function loadWagering(
-  userId: string,
-  routeId: string,
-): Promise<WagerPanelData> {
-  return readWagering(userId, routeId);
-}
+type SignedInGameBundle = {
+  wagering: WagerPanelData;
+  game: Awaited<ReturnType<typeof readGameForWager>>;
+  gameWagers: Wager[];
+  eligibleGroups: { groupId: string | null; groupName: string }[];
+};
 
-async function readWagering(
+/**
+ * Shared signed-in loader: reads the game row once, skips open-only reads on
+ * closed fixtures, and batches all personal queries into one D1 round trip.
+ */
+async function loadSignedInBundle(
   userId: string,
   routeId: string,
-): Promise<WagerPanelData> {
+): Promise<SignedInGameBundle> {
   const game = await readGameForWager(routeId);
   if (!game) {
     return {
-      signedIn: true,
-      routeId,
-      state: { kind: "unavailable" },
-      wagers: [],
-      groupPicks: [],
+      wagering: {
+        signedIn: true,
+        routeId,
+        state: { kind: "unavailable" },
+        wagers: [],
+        groupPicks: [],
+      },
+      game: undefined,
+      gameWagers: [],
+      eligibleGroups: [],
     };
   }
 
-  const [summary, gameWagers, groups, record, groupPicks] = await Promise.all([
-    getCreditSummary(userId),
-    listWagersForGame(userId, game.canonicalId),
-    listGroupsForUser(userId),
-    getRecordSlices(userId),
-    listGroupWagersForGame(userId, game.canonicalId),
-  ]);
   const availability = evaluateWagerAvailability(game.summary);
-  const state: WagerPanelData["state"] = availability.open
-    ? {
-        kind: "open",
-        markets: marketsFor(game.sport),
-        balance: summary.balance,
-        groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        byMarket: record.byMarket,
-      }
-    : { kind: "closed", reason: availability.reason };
+  const db = getDatabase();
+  const wagersQ = wagersForGameQuery(db, userId, game.canonicalId);
+  const picksQ = groupWagersForGameQuery(db, userId, game.canonicalId);
+  const eligibleQ = eligibleCommentGroupsQuery(db, userId, game.canonicalId);
+
+  const summaryCache = new Map<string, GameSummary | null>();
+  let state: WagerPanelData["state"];
+  let gameWagerRows: Awaited<typeof wagersQ>;
+  let groupPickRows: Awaited<typeof picksQ>;
+  let eligibleGroups: Awaited<typeof eligibleQ>;
+
+  if (availability.open) {
+    const summaryQ = creditSummaryQuery(db, userId);
+    const groupsQ = groupsForUserQuery(db, userId);
+    const slicesQ = recordSlicesQuery(db, userId);
+    const [summaryRows, wagerRes, groupRows, sliceRows, pickRes, eligibleRes] =
+      (await runBatch([
+        summaryQ,
+        wagersQ,
+        groupsQ,
+        slicesQ,
+        picksQ,
+        eligibleQ,
+      ])) as [
+        Awaited<typeof summaryQ>,
+        Awaited<typeof wagersQ>,
+        Awaited<typeof groupsQ>,
+        Awaited<typeof slicesQ>,
+        Awaited<typeof picksQ>,
+        Awaited<typeof eligibleQ>,
+      ];
+    gameWagerRows = wagerRes;
+    groupPickRows = pickRes;
+    eligibleGroups = eligibleRes;
+    const summary = toSummary(summaryRows[0]);
+    const groups = hydrateGroupsForUser(groupRows);
+    const record = hydrateRecordSlices(sliceRows);
+    state = {
+      kind: "open",
+      markets: marketsFor(game.sport),
+      balance: summary.balance,
+      groups: groups.map((group) => ({ id: group.id, name: group.name })),
+      byMarket: record.byMarket,
+    };
+  } else {
+    const [wagerRes, pickRes, eligibleRes] = (await runBatch([
+      wagersQ,
+      picksQ,
+      eligibleQ,
+    ])) as [
+      Awaited<typeof wagersQ>,
+      Awaited<typeof picksQ>,
+      Awaited<typeof eligibleQ>,
+    ];
+    gameWagerRows = wagerRes;
+    groupPickRows = pickRes;
+    eligibleGroups = eligibleRes;
+    state = { kind: "closed", reason: availability.reason };
+  }
+
+  const gameWagers = gameWagerRows.map((row) =>
+    hydrateJoinedWager(row, summaryCache),
+  );
+  const groupPicks = hydrateGroupWagerPicks(groupPickRows);
 
   return {
-    signedIn: true,
-    routeId,
-    state,
-    wagers: gameWagers.map(toSlipWager),
-    groupPicks: groupPicks.map((pick) => ({
-      wager: toSlipWager(pick.wager),
-      userName: pick.userName,
-      groupName: pick.groupName,
-    })),
+    wagering: {
+      signedIn: true,
+      routeId,
+      state,
+      wagers: gameWagers.map(toSlipWager),
+      groupPicks: groupPicks.map((pick) => ({
+        wager: toSlipWager(pick.wager),
+        userName: pick.userName,
+        groupName: pick.groupName,
+      })),
+    },
+    game,
+    gameWagers,
+    eligibleGroups,
   };
 }
 
 async function loadSocialDiscussion(
   userId: string,
-  routeId: string,
+  bundlePromise: Promise<SignedInGameBundle>,
 ): Promise<SocialDiscussionView | null> {
-  const memberships = await listGroupsForUser(userId);
-  if (memberships.length === 0) return null;
+  const { game, gameWagers, eligibleGroups } = await bundlePromise;
+  if (!game || eligibleGroups.length === 0) return null;
 
-  const game = await readGameForWager(routeId);
-  if (!game) return null;
-
-  const [threads, gameWagers] = await Promise.all([
-    listCommentThreads(userId, game.canonicalId),
-    listWagersForGame(userId, game.canonicalId),
-  ]);
+  const threads = await listCommentThreads(
+    userId,
+    game.canonicalId,
+    eligibleGroups,
+  );
   if (threads.length === 0) return null;
+
+  const selectionByGroup = new Map<string, string>();
+  for (const wager of gameWagers) {
+    if (wager.groupId && !selectionByGroup.has(wager.groupId)) {
+      selectionByGroup.set(wager.groupId, wager.selectionLabel);
+    }
+  }
 
   const currentPhase = commentPhase(
     game.summary.scheduledAt,
@@ -117,9 +188,7 @@ async function loadSocialDiscussion(
         (comment) =>
           comment.userId === userId && comment.phase === currentPhase,
       ),
-      viewerSelectionLabel:
-        gameWagers.find((wager) => wager.groupId === thread.groupId)
-          ?.selectionLabel ?? null,
+      viewerSelectionLabel: selectionByGroup.get(thread.groupId) ?? null,
       pins: pickPins(thread.comments),
     })),
   };
@@ -159,10 +228,11 @@ export const load: PageServerLoad = async (event) => {
     };
   }
 
+  const bundlePromise = loadSignedInBundle(account.userId, id);
   return {
     ...page,
     signedOut: false as const,
-    wagering: loadWagering(account.userId, id),
-    socialDiscussion: loadSocialDiscussion(account.userId, id),
+    wagering: bundlePromise.then((bundle) => bundle.wagering),
+    socialDiscussion: loadSocialDiscussion(account.userId, bundlePromise),
   };
 };

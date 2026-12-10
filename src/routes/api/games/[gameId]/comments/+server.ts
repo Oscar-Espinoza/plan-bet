@@ -54,6 +54,10 @@ export const POST: RequestHandler = async (event) => {
     body: body.data.body,
     parentCommentId: body.data.parentCommentId,
     now: new Date(),
+    game: {
+      scheduledAt: game.summary.scheduledAt,
+      status: game.summary.status,
+    },
   });
 
   if (!outcome.ok) {

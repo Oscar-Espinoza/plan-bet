@@ -71,12 +71,13 @@ export async function createGroup(input: {
       if (changedRows(member) !== 1) {
         throw new Error("Group owner membership was not created");
       }
-      const [row] = await db
-        .select()
-        .from(groups)
-        .where(eq(groups.id, id))
-        .limit(1);
-      if (row) return rowToGroup(row);
+      return rowToGroup({
+        id,
+        name: input.name,
+        slug,
+        createdByUserId: input.userId,
+        createdAt: now,
+      });
     }
     slug = `${base}-${crypto.randomUUID().slice(0, 6)}`;
   }
@@ -128,14 +129,20 @@ export async function inviteToGroup(input: {
   ])) as unknown as [RunMeta];
 
   if (changedRows(inserted) === 1) {
-    const [row] = await db
-      .select()
-      .from(groupInvites)
-      .where(eq(groupInvites.id, id))
-      .limit(1);
-    if (row) {
-      return { ok: true, token: row.token, invite: rowToInvite(row) };
-    }
+    return {
+      ok: true,
+      token,
+      invite: rowToInvite({
+        id,
+        groupId: input.groupId,
+        email: input.email,
+        token,
+        invitedByUserId: input.invitedByUserId,
+        status: "pending",
+        createdAt: now,
+        expiresAt: new Date(expiresMs),
+      }),
+    };
   }
 
   if (!(await isGroupMember(input.groupId, input.invitedByUserId))) {
@@ -296,7 +303,7 @@ export async function acceptGroupInvite(input: {
   const now = input.now ?? new Date();
   const nowMs = now.getTime();
   const db = getDatabase();
-  const [, accepted, member] = (await db.batch([
+  const [, accepted] = (await db.batch([
     db
       .update(groupInvites)
       .set({ status: "expired" })
@@ -338,21 +345,6 @@ export async function acceptGroupInvite(input: {
   ])) as unknown as [RunMeta, RunMeta, RunMeta];
 
   if (changedRows(accepted) === 1) {
-    if (changedRows(member) === 0) {
-      await db
-        .insert(groupMembers)
-        .select(
-          sql`
-            select ${groupInvites.groupId}, ${input.userId}, 'member', 1, ${nowMs}
-            from ${groupInvites}
-            where ${groupInvites.token} = ${input.token}
-              and ${groupInvites.status} = 'accepted'
-          `,
-        )
-        .onConflictDoNothing({
-          target: [groupMembers.groupId, groupMembers.userId],
-        });
-    }
     const [groupRow] = await db
       .select({ slug: groups.slug })
       .from(groupInvites)

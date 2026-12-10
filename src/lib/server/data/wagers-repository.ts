@@ -24,6 +24,7 @@ import {
   gameSummarySchema,
   recordSlicesSchema,
   wagerSchema,
+  type GameSummary,
   type RecordSlices,
   type Sport,
   type Wager,
@@ -117,88 +118,69 @@ export function rowToWager(
   });
 }
 
-/**
- * Open means no credit_entries row with kind `return`. Settlement and the
- * deciding score come back with the rows so history does not query twice.
- */
-async function attachSettled(
-  rows: (typeof wagers.$inferSelect)[],
-): Promise<Wager[]> {
-  if (rows.length === 0) return [];
-  const ids = rows.map((row) => row.id);
-  const settledRows = await getDatabase()
-    .select({
-      wagerId: creditEntries.wagerId,
-      outcome: creditEntries.outcome,
-      amount: creditEntries.amount,
-      settledAt: creditEntries.createdAt,
-    })
-    .from(creditEntries)
-    .where(
-      and(
-        eq(creditEntries.kind, "return"),
-        inArray(creditEntries.wagerId, ids),
-      ),
-    );
-  const settlementByWagerId = new Map<string, WagerSettlement>();
-  for (const row of settledRows) {
-    if (!row.wagerId || !row.outcome) continue;
-    settlementByWagerId.set(row.wagerId, {
-      outcome: row.outcome,
-      returned: row.amount,
-      settledAt: toIso(row.settledAt),
-    });
-  }
+type JoinedWagerRow = {
+  wager: typeof wagers.$inferSelect;
+  outcome: WagerOutcome | null;
+  returned: number | null;
+  settledAt: Date | null;
+  summary: GameSummary | null;
+};
 
-  const decidedGameIds = [
-    ...new Set(
-      rows
-        .filter((row) => settlementByWagerId.has(row.id))
-        .map((row) => row.canonicalGameId),
-    ),
-  ];
-  const scoreByGameId = new Map<
-    string,
-    { homeScore: number; awayScore: number }
-  >();
-  if (decidedGameIds.length > 0) {
-    const gameRows = await getDatabase()
-      .select({ canonicalId: games.canonicalId, summary: games.summary })
-      .from(games)
-      .where(inArray(games.canonicalId, decidedGameIds));
-    for (const game of gameRows) {
-      const { result } = gameSummarySchema.parse(game.summary);
-      if (result) {
-        scoreByGameId.set(game.canonicalId, {
-          homeScore: result.homeScore,
-          awayScore: result.awayScore,
-        });
-      }
+const settlementJoin = and(
+  eq(creditEntries.wagerId, wagers.id),
+  eq(creditEntries.kind, "return"),
+);
+
+const joinedWagerFields = {
+  wager: wagers,
+  outcome: creditEntries.outcome,
+  returned: creditEntries.amount,
+  settledAt: creditEntries.createdAt,
+  summary: games.summary,
+};
+
+export function hydrateJoinedWager(
+  row: JoinedWagerRow,
+  parsedCache?: Map<string, GameSummary | null>,
+): Wager {
+  if (!row.outcome || !row.settledAt || row.returned == null) {
+    return rowToWager(row.wager);
+  }
+  let finalScore: { homeScore: number; awayScore: number } | undefined;
+  if (row.outcome !== "void" && row.summary) {
+    let summary = parsedCache?.get(row.wager.canonicalGameId);
+    if (summary === undefined) {
+      const parsed = gameSummarySchema.safeParse(row.summary);
+      summary = parsed.success ? parsed.data : null;
+      parsedCache?.set(row.wager.canonicalGameId, summary);
+    }
+    if (summary?.result) {
+      finalScore = {
+        homeScore: summary.result.homeScore,
+        awayScore: summary.result.awayScore,
+      };
     }
   }
-
-  return rows.map((row) => {
-    const settlement = settlementByWagerId.get(row.id);
-    if (!settlement) return rowToWager(row);
-    return rowToWager(row, {
-      ...settlement,
-      finalScore:
-        settlement.outcome === "void"
-          ? undefined
-          : scoreByGameId.get(row.canonicalGameId),
-    });
+  return rowToWager(row.wager, {
+    outcome: row.outcome,
+    returned: row.returned,
+    settledAt: toIso(row.settledAt),
+    finalScore,
   });
 }
 
 const newestFirst = [desc(wagers.createdAt), desc(wagers.id)] as const;
 
-export async function listWagersForGame(
+export function wagersForGameQuery(
+  db: Database,
   userId: string,
   canonicalGameId: string,
 ) {
-  const rows = await getDatabase()
-    .select()
+  return db
+    .select(joinedWagerFields)
     .from(wagers)
+    .leftJoin(creditEntries, settlementJoin)
+    .leftJoin(games, eq(games.canonicalId, wagers.canonicalGameId))
     .where(
       and(
         eq(wagers.userId, userId),
@@ -206,33 +188,22 @@ export async function listWagersForGame(
       ),
     )
     .orderBy(...newestFirst);
-  return attachSettled(rows);
 }
 
-/**
- * Every group member can see every wager placed in the group, so this
- * carries userId alongside the wager.
- */
-export async function listWagersForGroup(
+export async function listWagersForGame(
+  userId: string,
+  canonicalGameId: string,
+) {
+  const rows = await wagersForGameQuery(getDatabase(), userId, canonicalGameId);
+  const cache = new Map<string, GameSummary | null>();
+  return rows.map((row) => hydrateJoinedWager(row, cache));
+}
+
+export function groupMatchActivityQuery(
+  db: Database,
   groupId: string,
-  limit: number,
-): Promise<{ wager: Wager; userId: string }[]> {
-  const rows = await getDatabase()
-    .select()
-    .from(wagers)
-    .where(eq(wagers.groupId, groupId))
-    .orderBy(...newestFirst)
-    .limit(limit);
-  const settled = await attachSettled(rows);
-  return rows.map((row, index) => ({
-    wager: settled[index]!,
-    userId: row.userId,
-  }));
-}
-
-/** Limit matches, not bets: every selected match retains all group picks. */
-export async function listGroupMatchActivity(groupId: string, limit = 20) {
-  const db = getDatabase();
+  limit = 20,
+) {
   const recent = db
     .select({ canonicalGameId: wagers.canonicalGameId })
     .from(wagers)
@@ -240,34 +211,44 @@ export async function listGroupMatchActivity(groupId: string, limit = 20) {
     .groupBy(wagers.canonicalGameId)
     .orderBy(desc(sql`max(${wagers.createdAt})`), wagers.canonicalGameId)
     .limit(limit);
-  const rows = await db
-    .select()
+  return db
+    .select(joinedWagerFields)
     .from(wagers)
+    .leftJoin(creditEntries, settlementJoin)
+    .leftJoin(games, eq(games.canonicalId, wagers.canonicalGameId))
     .where(
       and(eq(wagers.groupId, groupId), inArray(wagers.canonicalGameId, recent)),
     )
     .orderBy(...newestFirst);
+}
+
+export function hydrateGroupMatchActivity(rows: JoinedWagerRow[]) {
   if (!rows.length) return [];
-  const [settled, summaries] = await Promise.all([
-    attachSettled(rows),
-    db
-      .select({ canonicalId: games.canonicalId, summary: games.summary })
-      .from(games)
-      .where(
-        inArray(games.canonicalId, [
-          ...new Set(rows.map((row) => row.canonicalGameId)),
-        ]),
-      ),
-  ]);
-  return groupMatchActivity(
-    rows.map((row, i) => ({ userId: row.userId, wager: settled[i]! })),
-    new Map(
-      summaries.flatMap((row) => {
-        const parsed = gameSummarySchema.safeParse(row.summary);
-        return parsed.success ? [[row.canonicalId, parsed.data] as const] : [];
-      }),
-    ),
-  );
+  const parsedCache = new Map<string, GameSummary | null>();
+  const summaries = new Map<string, GameSummary>();
+  const bets = rows.map((row) => {
+    if (row.summary && !parsedCache.has(row.wager.canonicalGameId)) {
+      const parsed = gameSummarySchema.safeParse(row.summary);
+      parsedCache.set(
+        row.wager.canonicalGameId,
+        parsed.success ? parsed.data : null,
+      );
+      if (parsed.success) {
+        summaries.set(row.wager.canonicalGameId, parsed.data);
+      }
+    }
+    return {
+      userId: row.wager.userId,
+      wager: hydrateJoinedWager(row, parsedCache),
+    };
+  });
+  return groupMatchActivity(bets, summaries);
+}
+
+/** Limit matches, not bets: every selected match retains all group picks. */
+export async function listGroupMatchActivity(groupId: string, limit = 20) {
+  const rows = await groupMatchActivityQuery(getDatabase(), groupId, limit);
+  return hydrateGroupMatchActivity(rows);
 }
 
 export type GroupWagerPick = {
@@ -276,16 +257,17 @@ export type GroupWagerPick = {
   groupName: string;
 };
 
-/**
- * Other members' picks on this game, across every group the viewer belongs
- * to. The viewer's own wagers are excluded.
- */
-export async function listGroupWagersForGame(
+export function groupWagersForGameQuery(
+  db: Database,
   userId: string,
   canonicalGameId: string,
-): Promise<GroupWagerPick[]> {
-  const rows = await getDatabase()
-    .select({ wager: wagers, userName: user.name, groupName: groups.name })
+) {
+  return db
+    .select({
+      ...joinedWagerFields,
+      userName: user.name,
+      groupName: groups.name,
+    })
     .from(wagers)
     .innerJoin(
       groupMembers,
@@ -296,6 +278,8 @@ export async function listGroupWagersForGame(
     )
     .innerJoin(user, eq(user.id, wagers.userId))
     .innerJoin(groups, eq(groups.id, wagers.groupId))
+    .leftJoin(creditEntries, settlementJoin)
+    .leftJoin(games, eq(games.canonicalId, wagers.canonicalGameId))
     .where(
       and(
         eq(wagers.canonicalGameId, canonicalGameId),
@@ -303,22 +287,46 @@ export async function listGroupWagersForGame(
       ),
     )
     .orderBy(...newestFirst);
-  const settled = await attachSettled(rows.map((row) => row.wager));
-  return rows.map((row, index) => ({
-    wager: settled[index]!,
+}
+
+export function hydrateGroupWagerPicks(
+  rows: (JoinedWagerRow & { userName: string | null; groupName: string })[],
+): GroupWagerPick[] {
+  const cache = new Map<string, GameSummary | null>();
+  return rows.map((row) => ({
+    wager: hydrateJoinedWager(row, cache),
     userName: row.userName,
     groupName: row.groupName,
   }));
 }
 
+/**
+ * Other members' picks on this game, across every group the viewer belongs
+ * to. The viewer's own wagers are excluded.
+ */
+export async function listGroupWagersForGame(
+  userId: string,
+  canonicalGameId: string,
+): Promise<GroupWagerPick[]> {
+  const rows = await groupWagersForGameQuery(
+    getDatabase(),
+    userId,
+    canonicalGameId,
+  );
+  return hydrateGroupWagerPicks(rows);
+}
+
 export async function listWagers(userId: string, limit: number) {
   const rows = await getDatabase()
-    .select()
+    .select(joinedWagerFields)
     .from(wagers)
+    .leftJoin(creditEntries, settlementJoin)
+    .leftJoin(games, eq(games.canonicalId, wagers.canonicalGameId))
     .where(eq(wagers.userId, userId))
     .orderBy(...newestFirst)
     .limit(limit);
-  return attachSettled(rows);
+  const cache = new Map<string, GameSummary | null>();
+  return rows.map((row) => hydrateJoinedWager(row, cache));
 }
 
 export type WagerHistoryFilter = {
@@ -330,14 +338,11 @@ export type WagerHistoryFilter = {
   offset: number;
 };
 
-/**
- * Newest first. `limit + 1` rows so the next page needs no count query.
- * Settlement and the final score come from the same join.
- */
-export async function listWagerHistory(
+export function wagerHistoryQuery(
+  db: Database,
   userId: string,
   filter: WagerHistoryFilter,
-): Promise<{ items: Wager[]; hasMore: boolean }> {
+) {
   const conditions = [eq(wagers.userId, userId)];
   if (filter.sport) conditions.push(eq(wagers.sport, filter.sport));
   if (filter.since) conditions.push(gte(wagers.createdAt, filter.since));
@@ -351,49 +356,39 @@ export async function listWagerHistory(
   if (filter.scope === "solo") conditions.push(isNull(wagers.groupId));
   else if (filter.scope === "group") conditions.push(isNotNull(wagers.groupId));
 
-  const rows = await getDatabase()
-    .select({
-      wager: wagers,
-      outcome: creditEntries.outcome,
-      returned: creditEntries.amount,
-      settledAt: creditEntries.createdAt,
-      summary: games.summary,
-    })
+  return db
+    .select(joinedWagerFields)
     .from(wagers)
-    .leftJoin(
-      creditEntries,
-      and(
-        eq(creditEntries.wagerId, wagers.id),
-        eq(creditEntries.kind, "return"),
-      ),
-    )
+    .leftJoin(creditEntries, settlementJoin)
     .leftJoin(games, eq(games.canonicalId, wagers.canonicalGameId))
     .where(and(...conditions))
     .orderBy(...newestFirst)
     .limit(filter.limit + 1)
     .offset(filter.offset);
+}
 
-  const hasMore = rows.length > filter.limit;
-  const items = rows.slice(0, filter.limit).map((row) => {
-    const result = row.summary
-      ? gameSummarySchema.parse(row.summary).result
-      : undefined;
-    return rowToWager(
-      row.wager,
-      row.outcome && row.settledAt && row.returned != null
-        ? {
-            outcome: row.outcome,
-            returned: row.returned,
-            settledAt: toIso(row.settledAt),
-            finalScore:
-              row.outcome !== "void" && result
-                ? { homeScore: result.homeScore, awayScore: result.awayScore }
-                : undefined,
-          }
-        : undefined,
-    );
-  });
+export function hydrateWagerHistory(
+  rows: JoinedWagerRow[],
+  limit: number,
+): { items: Wager[]; hasMore: boolean } {
+  const hasMore = rows.length > limit;
+  const cache = new Map<string, GameSummary | null>();
+  const items = rows
+    .slice(0, limit)
+    .map((row) => hydrateJoinedWager(row, cache));
   return { items, hasMore };
+}
+
+/**
+ * Newest first. `limit + 1` rows so the next page needs no count query.
+ * Settlement and the final score come from the same join.
+ */
+export async function listWagerHistory(
+  userId: string,
+  filter: WagerHistoryFilter,
+): Promise<{ items: Wager[]; hasMore: boolean }> {
+  const rows = await wagerHistoryQuery(getDatabase(), userId, filter);
+  return hydrateWagerHistory(rows, filter.limit);
 }
 
 const SPORT_LABELS: Record<Sport, string> = {
@@ -401,58 +396,88 @@ const SPORT_LABELS: Record<Sport, string> = {
   baseball: "Baseball",
 };
 
-/** Settled counts grouped by sport and by market. Open wagers are excluded. */
-export async function getRecordSlices(userId: string): Promise<RecordSlices> {
-  const counts = {
-    won: sql`count(*) filter (where ${creditEntries.outcome} = 'won')`.mapWith(
-      toSafeInteger,
-    ),
-    lost: sql`count(*) filter (where ${creditEntries.outcome} = 'lost')`.mapWith(
-      toSafeInteger,
-    ),
-    voided:
-      sql`count(*) filter (where ${creditEntries.outcome} = 'void')`.mapWith(
+export function recordSlicesQuery(db: Database, userId: string) {
+  return db
+    .select({
+      sport: wagers.sport,
+      key: wagers.marketId,
+      label: wagers.marketLabel,
+      won: sql`count(*) filter (where ${creditEntries.outcome} = 'won')`.mapWith(
         toSafeInteger,
       ),
-  };
-  const settled = and(
-    eq(wagers.userId, userId),
-    isNotNull(creditEntries.outcome),
-  );
-  const settlementJoin = and(
-    eq(creditEntries.wagerId, wagers.id),
-    eq(creditEntries.kind, "return"),
-  );
-  const db = getDatabase();
-  const [bySportRows, byMarketRows] = await Promise.all([
-    db
-      .select({ key: wagers.sport, ...counts })
-      .from(wagers)
-      .leftJoin(creditEntries, settlementJoin)
-      .where(settled)
-      .groupBy(wagers.sport),
-    db
-      .select({ key: wagers.marketId, label: wagers.marketLabel, ...counts })
-      .from(wagers)
-      .leftJoin(creditEntries, settlementJoin)
-      .where(settled)
-      .groupBy(wagers.marketId, wagers.marketLabel),
-  ]);
+      lost: sql`count(*) filter (where ${creditEntries.outcome} = 'lost')`.mapWith(
+        toSafeInteger,
+      ),
+      voided:
+        sql`count(*) filter (where ${creditEntries.outcome} = 'void')`.mapWith(
+          toSafeInteger,
+        ),
+    })
+    .from(wagers)
+    .leftJoin(creditEntries, settlementJoin)
+    .where(and(eq(wagers.userId, userId), isNotNull(creditEntries.outcome)))
+    .groupBy(wagers.sport, wagers.marketId, wagers.marketLabel);
+}
+
+export function hydrateRecordSlices(
+  rows: {
+    sport: Sport;
+    key: string;
+    label: string;
+    won: number;
+    lost: number;
+    voided: number;
+  }[],
+): RecordSlices {
+  const sportMap = new Map<
+    Sport,
+    { key: Sport; label: string; won: number; lost: number; voided: number }
+  >();
+  const marketMap = new Map<
+    string,
+    { key: string; label: string; won: number; lost: number; voided: number }
+  >();
+
+  for (const row of rows) {
+    const sportEntry = sportMap.get(row.sport);
+    if (sportEntry) {
+      sportEntry.won += row.won;
+      sportEntry.lost += row.lost;
+      sportEntry.voided += row.voided;
+    } else {
+      sportMap.set(row.sport, {
+        key: row.sport,
+        label: SPORT_LABELS[row.sport],
+        won: row.won,
+        lost: row.lost,
+        voided: row.voided,
+      });
+    }
+    const marketKey = `${row.key}\0${row.label}`;
+    const marketEntry = marketMap.get(marketKey);
+    if (marketEntry) {
+      marketEntry.won += row.won;
+      marketEntry.lost += row.lost;
+      marketEntry.voided += row.voided;
+    } else {
+      marketMap.set(marketKey, {
+        key: row.key,
+        label: row.label,
+        won: row.won,
+        lost: row.lost,
+        voided: row.voided,
+      });
+    }
+  }
 
   return recordSlicesSchema.parse({
-    bySport: bySportRows.map((row) => ({
-      key: row.key,
-      label: SPORT_LABELS[row.key],
-      won: row.won,
-      lost: row.lost,
-      voided: row.voided,
-    })),
-    byMarket: byMarketRows.map((row) => ({
-      key: row.key,
-      label: row.label,
-      won: row.won,
-      lost: row.lost,
-      voided: row.voided,
-    })),
+    bySport: [...sportMap.values()],
+    byMarket: [...marketMap.values()],
   });
+}
+
+/** Settled counts grouped by sport and by market. Open wagers are excluded. */
+export async function getRecordSlices(userId: string): Promise<RecordSlices> {
+  const rows = await recordSlicesQuery(getDatabase(), userId);
+  return hydrateRecordSlices(rows);
 }

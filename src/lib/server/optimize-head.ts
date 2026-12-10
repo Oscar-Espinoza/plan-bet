@@ -1,4 +1,7 @@
-import { pruneCriticalCss } from "#lib/server/critical-css";
+import {
+  buildDocumentProfile,
+  pruneCriticalCss,
+} from "#lib/server/critical-css";
 
 /**
  * Reorder `<head>` so the inlined stylesheet is discovered first, drop
@@ -79,11 +82,13 @@ export function optimizePageHtml(
 function pruneInlinedCss(html: string): { html: string; ms: number | null } {
   let ms = 0;
   let seen = false;
+  let profile: ReturnType<typeof buildDocumentProfile> | undefined;
   const next = html.replace(
     /<style\b([^>]*)>([\s\S]*?)<\/style>/gi,
     (_tag, attrs: string, css: string) => {
       seen = true;
-      const pruned = pruneCriticalCss(css, html);
+      profile ??= buildDocumentProfile(html);
+      const pruned = pruneCriticalCss(css, profile);
       ms += pruned.ms;
       return `<style${attrs}>${pruned.css}</style>`;
     },

@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Sport } from "../domain/contracts";
 import { modeForExpiry } from "../domain/cache-policy";
-import { getDatabase, isDatabaseConfigured } from "../db/client";
+import { getDatabase, isDatabaseConfigured, runBatch } from "../db/client";
 import { creditEntries, ingestionRuns, teams, wagers } from "../db/schema";
 
 const DEFAULT_LIMIT = 10;
@@ -119,7 +119,9 @@ export async function getSystemMetrics(
       })
       .from(ingestionRuns)
       .where(gte(ingestionRuns.startedAt, windowStart))
-      .groupBy(ingestionRuns.provider);
+      // Unary `+` keeps SQLite on the covering `started_at` index instead of
+      // scanning the entire `ingestion_runs_recent_idx` history.
+      .groupBy(sql`+${ingestionRuns.provider}`);
 
     const teamRowsQuery = database
       .select({
@@ -191,11 +193,11 @@ export async function getSystemMetrics(
       recentRuns,
       byProviderRows,
       teamRows,
-      [settlementLatest],
-      [settlementSuccess],
-      [settlementOutcome],
-      [oldestOpenWager],
-    ] = await Promise.all([
+      settlementLatestRows,
+      settlementSuccessRows,
+      settlementOutcomeRows,
+      oldestOpenWagerRows,
+    ] = (await runBatch([
       recentRunsQuery,
       byProviderQuery,
       teamRowsQuery,
@@ -203,7 +205,19 @@ export async function getSystemMetrics(
       settlementSuccessQuery,
       settlementOutcomeQuery,
       oldestOpenWagerQuery,
-    ]);
+    ])) as [
+      Awaited<typeof recentRunsQuery>,
+      Awaited<typeof byProviderQuery>,
+      Awaited<typeof teamRowsQuery>,
+      Awaited<typeof settlementLatestQuery>,
+      Awaited<typeof settlementSuccessQuery>,
+      Awaited<typeof settlementOutcomeQuery>,
+      Awaited<typeof oldestOpenWagerQuery>,
+    ];
+    const [settlementLatest] = settlementLatestRows;
+    const [settlementSuccess] = settlementSuccessRows;
+    const [settlementOutcome] = settlementOutcomeRows;
+    const [oldestOpenWager] = oldestOpenWagerRows;
 
     const freshestBySport = new Map<Sport, (typeof teamRows)[number]>();
     for (const row of teamRows) {

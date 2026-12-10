@@ -22,6 +22,24 @@ const EXPECTED_TABLES = (Object.values(schema) as unknown[])
   .filter((value): value is Table => is(value, Table))
   .map(getTableName);
 
+export function evaluateTablesAndMigrations(
+  tableRows: { name: string }[],
+  migrationRows: { name: string }[] | null,
+) {
+  const found = new Set(tableRows.map((row) => row.name));
+  const missingTables = EXPECTED_TABLES.filter((name) => !found.has(name));
+  if (migrationRows === null) {
+    return { missingTables, pendingMigrations: null };
+  }
+  const applied = new Set(
+    migrationRows.map((row) => migrationFileName(row.name)),
+  );
+  const pendingMigrations = BUNDLED_MIGRATIONS.filter(
+    (name) => !applied.has(name),
+  ).length;
+  return { missingTables, pendingMigrations };
+}
+
 let database: Database | undefined;
 
 export function isDatabaseConfigured() {

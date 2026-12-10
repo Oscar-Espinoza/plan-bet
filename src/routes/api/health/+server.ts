@@ -1,23 +1,78 @@
 import { env } from "cloudflare:workers";
 import type { RequestHandler } from "./$types";
 import {
-  checkDatabaseConnection,
+  evaluateTablesAndMigrations,
   isDatabaseConfigured,
 } from "#lib/server/db/client";
 import { PUBLISH_LAST_AT_KEY } from "#lib/server/data/publish";
 import {
-  getLastAiGenerationAt,
-  getProviderHealthState,
+  readHealthSnapshot,
+  type ProviderHealthState,
 } from "#lib/server/data/sports-repository";
 import { apiSuccess, createRouteContext } from "#lib/server/api-response";
 import { getProviderHealthDefinitions } from "#lib/server/providers/registry";
 
 const headers = { "Cache-Control": "no-store" };
 
+// Providers that actually write rows to ingestion_runs.
+const INGESTION_PROVIDERS = [
+  "football-data",
+  "mlb-stats",
+  "baseball-savant",
+  "fixture-context",
+] as const;
+
 export const GET: RequestHandler = async () => {
   const context = createRouteContext("GET /api/health");
-  const database = await checkDatabaseConnection();
   const definitions = getProviderHealthDefinitions();
+  const configured = isDatabaseConfigured();
+  const dbStartedAt = Date.now();
+
+  const [dbResult, versionRaw, lastPublishedAt] = await Promise.all([
+    configured
+      ? readHealthSnapshot(INGESTION_PROVIDERS).then(
+          (snapshot) => ({
+            ok: true as const,
+            snapshot,
+            durationMs: Date.now() - dbStartedAt,
+          }),
+          () => ({
+            ok: false as const,
+            durationMs: Date.now() - dbStartedAt,
+          }),
+        )
+      : Promise.resolve(null),
+    env.PUBLIC?.get("publish:version").catch(() => null),
+    env.PUBLIC?.get(PUBLISH_LAST_AT_KEY).catch(() => null),
+  ]);
+
+  const database = !configured
+    ? {
+        status: "unconfigured" as const,
+        durationMs: 0,
+        missingTables: [] as string[],
+        pendingMigrations: null as number | null,
+      }
+    : dbResult?.ok
+      ? {
+          status: "healthy" as const,
+          durationMs: dbResult.durationMs,
+          ...evaluateTablesAndMigrations(
+            dbResult.snapshot.tables,
+            dbResult.snapshot.migrations,
+          ),
+        }
+      : {
+          status: "unavailable" as const,
+          durationMs: dbResult?.durationMs ?? 0,
+          missingTables: [] as string[],
+          pendingMigrations: null as number | null,
+        };
+
+  const byProvider: Map<string, ProviderHealthState> = dbResult?.ok
+    ? dbResult.snapshot.byProvider
+    : new Map();
+
   const providerChecks = {} as Record<
     keyof typeof definitions,
     {
@@ -32,27 +87,11 @@ export const GET: RequestHandler = async () => {
     }
   >;
 
-  const states = await Promise.all(
-    (
-      Object.entries(definitions) as [
-        keyof typeof definitions,
-        (typeof definitions)[keyof typeof definitions],
-      ][]
-    ).map(async ([key, definition]) => {
-      if (database.status !== "healthy") return [key, undefined] as const;
-      try {
-        return [
-          key,
-          await getProviderHealthState(definition.provider),
-        ] as const;
-      } catch {
-        return [key, undefined] as const;
-      }
-    }),
-  );
-
-  for (const [key, state] of states) {
-    const definition = definitions[key];
+  for (const [key, definition] of Object.entries(definitions) as [
+    keyof typeof definitions,
+    (typeof definitions)[keyof typeof definitions],
+  ][]) {
+    const state = byProvider.get(definition.provider);
     providerChecks[key] = {
       configured: definition.configured,
       status: !definition.configured
@@ -68,13 +107,9 @@ export const GET: RequestHandler = async () => {
     };
   }
 
-  if (database.status === "healthy") {
-    try {
-      providerChecks.openai.lastGenerationAt =
-        (await getLastAiGenerationAt())?.toISOString() ?? undefined;
-    } catch {
-      // leave lastGenerationAt undefined
-    }
+  if (dbResult?.ok && dbResult.snapshot.lastAiGenerationAt) {
+    providerChecks.openai.lastGenerationAt =
+      dbResult.snapshot.lastAiGenerationAt.toISOString();
   }
 
   const schema: "current" | "outdated" | "unknown" =
@@ -97,9 +132,7 @@ export const GET: RequestHandler = async () => {
         ? "degraded"
         : "healthy";
 
-  const version = (await env.PUBLIC?.get("publish:version"))?.trim() || "0";
-  const lastPublishedAt =
-    (await env.PUBLIC?.get(PUBLISH_LAST_AT_KEY)) ?? undefined;
+  const version = versionRaw?.trim() || "0";
 
   return apiSuccess(
     {
@@ -107,7 +140,7 @@ export const GET: RequestHandler = async () => {
       checks: {
         app: { status: "healthy" },
         database: {
-          configured: isDatabaseConfigured(),
+          configured,
           status: database.status,
           durationMs: database.durationMs,
           schema,
@@ -118,7 +151,7 @@ export const GET: RequestHandler = async () => {
       },
       publish: {
         version,
-        lastPublishedAt,
+        lastPublishedAt: lastPublishedAt ?? undefined,
       },
     },
     context,

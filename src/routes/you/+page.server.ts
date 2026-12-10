@@ -1,13 +1,16 @@
 import { redirect } from "@sveltejs/kit";
 import { z } from "zod";
 import { requireAccount } from "#lib/server/auth";
-import { getCreditSummary } from "#lib/server/data/credits";
+import { creditSummaryQuery, toSummary } from "#lib/server/data/credits";
 import { toSlipWager } from "#lib/server/data/slip-wager";
 import {
-  countOpenWagers,
-  getRecordSlices,
-  listWagerHistory,
+  hydrateRecordSlices,
+  hydrateWagerHistory,
+  openWagerCountQuery,
+  recordSlicesQuery,
+  wagerHistoryQuery,
 } from "#lib/server/data/wagers-repository";
+import { getDatabase, runBatch } from "#lib/server/db/client";
 import { getTranslation } from "#lib/server/locale";
 import type {
   HistoryView,
@@ -57,71 +60,81 @@ export const load: PageServerLoad = async (event) => {
   };
   const page = pageSchema.parse(params.get("page") ?? undefined);
   const tab = tabSchema.parse(params.get("tab") ?? undefined);
-  const summaryPromise = getCreditSummary(account.userId);
 
-  const standing: Promise<Standing> = summaryPromise.then((summary) => ({
-    balance: summary.balance,
-    won: summary.won,
-    lost: summary.lost,
-    voided: summary.voided,
-    net: summary.net,
-  }));
-
-  const open: Promise<OpenWagersView> = Promise.all([
-    countOpenWagers(account.userId),
-    listWagerHistory(account.userId, {
-      outcome: "open",
-      limit: 5,
-      offset: 0,
-    }),
-  ]).then(([count, history]) => ({
-    count,
-    items: history.items.map(toSlipWager),
-  }));
-
-  const settled: Promise<HistoryView> = listWagerHistory(account.userId, {
+  // One D1 batch for the entire account surface instead of 7 separate RPCs.
+  const db = getDatabase();
+  const summaryQ = creditSummaryQuery(db, account.userId);
+  const openCountQ = openWagerCountQuery(db, account.userId);
+  const openQ = wagerHistoryQuery(db, account.userId, {
+    outcome: "open",
+    limit: 5,
+    offset: 0,
+  });
+  const settledQ = wagerHistoryQuery(db, account.userId, {
     outcome: "settled",
     limit: 3,
     offset: 0,
-  }).then((history) => ({
-    items: history.items.map(toSlipWager),
-    hasMore: history.hasMore,
-  }));
-
-  const slices: Promise<{
-    bySport: RecordSliceView[];
-    byMarket: RecordSliceView[];
-  }> = getRecordSlices(account.userId);
-
-  const history: Promise<HistoryView> = listWagerHistory(account.userId, {
+  });
+  const slicesQ = recordSlicesQuery(db, account.userId);
+  const historyQ = wagerHistoryQuery(db, account.userId, {
     sport: filters.sport === "all" ? undefined : filters.sport,
     outcome: filters.outcome === "all" ? undefined : filters.outcome,
     since: sinceFor(filters.range),
     scope: filters.scope === "all" ? undefined : filters.scope,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
-  }).then((rows) => ({
-    items: rows.items.map(toSlipWager),
-    hasMore: rows.hasMore,
-  }));
+  });
 
-  // Commit the account surface with its actual panel sizes. These reads all
-  // start together; navigation retains the previous screen while they finish.
   const [
-    resolvedSummary,
-    resolvedOpen,
-    resolvedSettled,
-    resolvedSlices,
-    resolvedHistory,
-    resetCount,
-  ] = await Promise.all([
-    standing,
-    open,
-    settled,
-    slices,
-    history,
-    summaryPromise.then((summary) => summary.resetCount),
-  ]);
+    summaryRows,
+    openCountRows,
+    openRows,
+    settledRows,
+    sliceRows,
+    historyRows,
+  ] = (await runBatch([
+    summaryQ,
+    openCountQ,
+    openQ,
+    settledQ,
+    slicesQ,
+    historyQ,
+  ])) as [
+    Awaited<typeof summaryQ>,
+    Awaited<typeof openCountQ>,
+    Awaited<typeof openQ>,
+    Awaited<typeof settledQ>,
+    Awaited<typeof slicesQ>,
+    Awaited<typeof historyQ>,
+  ];
+
+  const fullSummary = toSummary(summaryRows[0]);
+  const resolvedSummary: Standing = {
+    balance: fullSummary.balance,
+    won: fullSummary.won,
+    lost: fullSummary.lost,
+    voided: fullSummary.voided,
+    net: fullSummary.net,
+  };
+  const openHistory = hydrateWagerHistory(openRows, 5);
+  const resolvedOpen: OpenWagersView = {
+    count: openCountRows[0]?.count ?? 0,
+    items: openHistory.items.map(toSlipWager),
+  };
+  const settledHistory = hydrateWagerHistory(settledRows, 3);
+  const resolvedSettled: HistoryView = {
+    items: settledHistory.items.map(toSlipWager),
+    hasMore: settledHistory.hasMore,
+  };
+  const resolvedSlices: {
+    bySport: RecordSliceView[];
+    byMarket: RecordSliceView[];
+  } = hydrateRecordSlices(sliceRows);
+  const filteredHistory = hydrateWagerHistory(historyRows, PAGE_SIZE);
+  const resolvedHistory: HistoryView = {
+    items: filteredHistory.items.map(toSlipWager),
+    hasMore: filteredHistory.hasMore,
+  };
 
   return {
     status: "ready" as const,
@@ -136,6 +149,6 @@ export const load: PageServerLoad = async (event) => {
     settled: resolvedSettled,
     slices: resolvedSlices,
     history: resolvedHistory,
-    resetCount,
+    resetCount: fullSummary.resetCount,
   };
 };

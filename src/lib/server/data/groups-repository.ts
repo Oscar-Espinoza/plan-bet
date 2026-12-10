@@ -11,7 +11,7 @@ import {
   type GroupMember,
   type GroupMemberRole,
 } from "../domain/contracts";
-import { getDatabase } from "../db/client";
+import { getDatabase, type Database } from "../db/client";
 import {
   creditEntries,
   groupInvites,
@@ -58,16 +58,42 @@ export async function getGroupBySlug(slug: string): Promise<Group | undefined> {
   return row ? rowToGroup(row) : undefined;
 }
 
-export async function listGroupsForUser(
+/** Single-query lookup + membership check for `/groups/[slug]`. */
+export async function getGroupForMember(
+  slug: string,
   userId: string,
-): Promise<(Group & { role: GroupMemberRole })[]> {
-  const rows = await getDatabase()
+): Promise<Group | undefined> {
+  const [row] = await getDatabase()
+    .select({ group: groups })
+    .from(groups)
+    .innerJoin(
+      groupMembers,
+      and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, userId)),
+    )
+    .where(eq(groups.slug, slug))
+    .limit(1);
+  return row ? rowToGroup(row.group) : undefined;
+}
+
+export function groupsForUserQuery(db: Database, userId: string) {
+  return db
     .select({ group: groups, role: groupMembers.role })
     .from(groupMembers)
     .innerJoin(groups, eq(groups.id, groupMembers.groupId))
     .where(eq(groupMembers.userId, userId))
     .orderBy(desc(groupMembers.joinedAt));
+}
+
+export function hydrateGroupsForUser(
+  rows: { group: typeof groups.$inferSelect; role: GroupMemberRole }[],
+): (Group & { role: GroupMemberRole })[] {
   return rows.map((row) => ({ ...rowToGroup(row.group), role: row.role }));
+}
+
+export async function listGroupsForUser(
+  userId: string,
+): Promise<(Group & { role: GroupMemberRole })[]> {
+  return hydrateGroupsForUser(await groupsForUserQuery(getDatabase(), userId));
 }
 
 export async function isGroupMember(
@@ -84,10 +110,8 @@ export async function isGroupMember(
   return Boolean(row);
 }
 
-export async function listGroupMembers(
-  groupId: string,
-): Promise<GroupMember[]> {
-  const rows = await getDatabase()
+export function groupMembersQuery(db: Database, groupId: string) {
+  return db
     .select({
       groupId: groupMembers.groupId,
       userId: groupMembers.userId,
@@ -101,9 +125,28 @@ export async function listGroupMembers(
     .innerJoin(user, eq(user.id, groupMembers.userId))
     .where(eq(groupMembers.groupId, groupId))
     .orderBy(groupMembers.joinedAt);
+}
+
+export function hydrateGroupMembers(
+  rows: {
+    groupId: string;
+    userId: string;
+    role: GroupMemberRole;
+    notifyOnActivity: boolean;
+    joinedAt: Date;
+    name: string;
+    email: string;
+  }[],
+): GroupMember[] {
   return rows.map((row) =>
     groupMemberSchema.parse({ ...row, joinedAt: toIso(row.joinedAt) }),
   );
+}
+
+export async function listGroupMembers(
+  groupId: string,
+): Promise<GroupMember[]> {
+  return hydrateGroupMembers(await groupMembersQuery(getDatabase(), groupId));
 }
 
 type NotifiableMember = {
@@ -225,11 +268,8 @@ export async function previewInvite(
   return { ...row, expiresAt: toIso(row.expiresAt) };
 }
 
-/** So a member can see, and revoke, what is outstanding. */
-export async function listPendingInvites(
-  groupId: string,
-): Promise<GroupInvite[]> {
-  const rows = await getDatabase()
+export function pendingInvitesQuery(db: Database, groupId: string) {
+  return db
     .select()
     .from(groupInvites)
     .where(
@@ -239,18 +279,18 @@ export async function listPendingInvites(
       ),
     )
     .orderBy(desc(groupInvites.createdAt));
+}
+
+/** So a member can see, and revoke, what is outstanding. */
+export async function listPendingInvites(
+  groupId: string,
+): Promise<GroupInvite[]> {
+  const rows = await pendingInvitesQuery(getDatabase(), groupId);
   return rows.map(rowToInvite);
 }
 
-/**
- * Net return over a group's wagers, one row per member. A read-time
- * aggregate, never a stored column. Members with no group wagers stay on
- * the board at 0. Sorted in JS; groups are small.
- */
-export async function getGroupLeaderboard(
-  groupId: string,
-): Promise<GroupLeaderboardEntry[]> {
-  const rows = await getDatabase()
+export function groupLeaderboardQuery(db: Database, groupId: string) {
+  return db
     .select({
       userId: groupMembers.userId,
       name: user.name,
@@ -287,7 +327,19 @@ export async function getGroupLeaderboard(
     )
     .where(eq(groupMembers.groupId, groupId))
     .groupBy(groupMembers.userId, user.name);
+}
 
+export function hydrateGroupLeaderboard(
+  rows: {
+    userId: string;
+    name: string | null;
+    netReturn: number;
+    wagerCount: number;
+    won: number;
+    lost: number;
+    voided: number;
+  }[],
+): GroupLeaderboardEntry[] {
   const entries = rows.map((row) =>
     groupLeaderboardEntrySchema.parse({
       userId: row.userId,
@@ -300,4 +352,17 @@ export async function getGroupLeaderboard(
     }),
   );
   return entries.sort((a, b) => b.netReturn - a.netReturn);
+}
+
+/**
+ * Net return over a group's wagers, one row per member. A read-time
+ * aggregate, never a stored column. Members with no group wagers stay on
+ * the board at 0. Sorted in JS; groups are small.
+ */
+export async function getGroupLeaderboard(
+  groupId: string,
+): Promise<GroupLeaderboardEntry[]> {
+  return hydrateGroupLeaderboard(
+    await groupLeaderboardQuery(getDatabase(), groupId),
+  );
 }

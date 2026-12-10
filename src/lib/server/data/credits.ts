@@ -1,7 +1,7 @@
 import { eq, getTableColumns, param, sql } from "drizzle-orm";
 import { creditSummarySchema, type CreditSummary } from "../domain/contracts";
 import { INT4_MAX } from "../../shared/markets";
-import { getDatabase } from "../db/client";
+import { getDatabase, type Database } from "../db/client";
 import { creditEntries } from "../db/schema";
 import { openWagerCountQuery } from "./wagers-repository";
 
@@ -115,12 +115,16 @@ export function toSummary(row?: {
   });
 }
 
-/** Ledger aggregates for one user. An account with no rows is all zeros. */
-export async function getCreditSummary(userId: string): Promise<CreditSummary> {
-  const [row] = await getDatabase()
+export function creditSummaryQuery(db: Database, userId: string) {
+  return db
     .select(SUMMARY_PROJECTION)
     .from(creditEntries)
     .where(eq(creditEntries.userId, userId));
+}
+
+/** Ledger aggregates for one user. An account with no rows is all zeros. */
+export async function getCreditSummary(userId: string): Promise<CreditSummary> {
+  const [row] = await creditSummaryQuery(getDatabase(), userId);
   return toSummary(row);
 }
 

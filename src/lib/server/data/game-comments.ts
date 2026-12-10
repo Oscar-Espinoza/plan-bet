@@ -8,7 +8,7 @@ import {
   type GameCommentPhase,
   type GameStatus,
 } from "../domain/contracts";
-import { getDatabase } from "../db/client";
+import { getDatabase, type Database } from "../db/client";
 import {
   commentVotes,
   gameComments,
@@ -75,15 +75,12 @@ export type CommentThread = {
   comments: GameComment[];
 };
 
-/**
- * One entry per group where the viewer has a wager on this game and is still
- * a member — the same eligibility `postComment` re-checks on write.
- */
-export async function listCommentThreads(
+export function eligibleCommentGroupsQuery(
+  db: Database,
   userId: string,
   canonicalGameId: string,
-): Promise<CommentThread[]> {
-  const eligibleGroups = await getDatabase()
+) {
+  return db
     .selectDistinct({ groupId: wagers.groupId, groupName: groups.name })
     .from(wagers)
     .innerJoin(groups, eq(groups.id, wagers.groupId))
@@ -101,6 +98,20 @@ export async function listCommentThreads(
         sql`${wagers.groupId} is not null`,
       ),
     );
+}
+
+/**
+ * One entry per group where the viewer has a wager on this game and is still
+ * a member — the same eligibility `postComment` re-checks on write.
+ */
+export async function listCommentThreads(
+  userId: string,
+  canonicalGameId: string,
+  preloadedGroups?: { groupId: string | null; groupName: string }[],
+): Promise<CommentThread[]> {
+  const eligibleGroups =
+    preloadedGroups ??
+    (await eligibleCommentGroupsQuery(getDatabase(), userId, canonicalGameId));
   if (eligibleGroups.length === 0) return [];
 
   const groupIds = eligibleGroups.map((row) => row.groupId!);
@@ -155,19 +166,23 @@ export async function listCommentThreads(
     tallyByComment.set(row.commentId, tally);
   }
 
+  const commentsByGroup = new Map<string, GameComment[]>();
+  for (const row of commentRows) {
+    const comment = rowToComment(
+      row.comment,
+      row.authorName,
+      row.authorSelectionLabel,
+      tallyByComment.get(row.comment.id) ?? NO_VOTES,
+    );
+    const list = commentsByGroup.get(row.comment.groupId);
+    if (list) list.push(comment);
+    else commentsByGroup.set(row.comment.groupId, [comment]);
+  }
+
   return eligibleGroups.map((group) => ({
     groupId: group.groupId!,
     groupName: group.groupName,
-    comments: commentRows
-      .filter((row) => row.comment.groupId === group.groupId)
-      .map((row) =>
-        rowToComment(
-          row.comment,
-          row.authorName,
-          row.authorSelectionLabel,
-          tallyByComment.get(row.comment.id) ?? NO_VOTES,
-        ),
-      ),
+    comments: commentsByGroup.get(group.groupId!) ?? [],
   }));
 }
 
@@ -210,21 +225,30 @@ export async function postComment(input: {
   parentCommentId?: string;
   now: Date;
   actorName?: string | null;
+  game?: { scheduledAt: string; status: GameStatus };
 }): Promise<PostCommentResult> {
   const db = getDatabase();
 
-  const [game] = await db
-    .select({
-      scheduledAt: games.scheduledAt,
-      summary: games.summary,
-    })
-    .from(games)
-    .where(eq(games.canonicalId, input.canonicalGameId))
-    .limit(1);
-  if (!game) return { ok: false, reason: "unavailable" };
+  let scheduledAt: Date | string;
+  let status: GameStatus;
+  if (input.game) {
+    scheduledAt = input.game.scheduledAt;
+    status = input.game.status;
+  } else {
+    const [game] = await db
+      .select({
+        scheduledAt: games.scheduledAt,
+        summary: games.summary,
+      })
+      .from(games)
+      .where(eq(games.canonicalId, input.canonicalGameId))
+      .limit(1);
+    if (!game) return { ok: false, reason: "unavailable" };
+    scheduledAt = game.scheduledAt;
+    status = gameSummarySchema.parse(game.summary).status;
+  }
 
-  const summary = gameSummarySchema.parse(game.summary);
-  const phase = commentPhase(game.scheduledAt, input.now, summary.status);
+  const phase = commentPhase(scheduledAt, input.now, status);
   if (!phase) return { ok: false, reason: "phase_closed" };
 
   let parentCommentId: string | null = null;
@@ -355,30 +379,27 @@ export async function castVote(input: {
     .limit(1);
   if (!comment) return { ok: false, reason: "unavailable" };
 
-  const [voterWager] = await db
-    .select({ selectionId: wagers.selectionId })
+  const participantWagers = await db
+    .select({
+      userId: wagers.userId,
+      selectionId: wagers.selectionId,
+    })
     .from(wagers)
     .where(
       and(
-        eq(wagers.userId, input.userId),
+        inArray(wagers.userId, [input.userId, comment.authorId]),
         eq(wagers.groupId, comment.groupId),
         eq(wagers.canonicalGameId, comment.canonicalGameId),
       ),
-    )
-    .limit(1);
+    );
+  const voterWager = participantWagers.find(
+    (row) => row.userId === input.userId,
+  );
   if (!voterWager) return { ok: false, reason: "not_eligible" };
 
-  const [authorWager] = await db
-    .select({ selectionId: wagers.selectionId })
-    .from(wagers)
-    .where(
-      and(
-        eq(wagers.userId, comment.authorId),
-        eq(wagers.groupId, comment.groupId),
-        eq(wagers.canonicalGameId, comment.canonicalGameId),
-      ),
-    )
-    .limit(1);
+  const authorWager = participantWagers.find(
+    (row) => row.userId === comment.authorId,
+  );
   if (!authorWager) return { ok: false, reason: "unavailable" };
 
   if (voterWager.selectionId === authorWager.selectionId) {
@@ -415,7 +436,6 @@ export async function castVote(input: {
     if (!(await isGroupMember(comment.groupId, input.userId))) {
       return { ok: false, reason: "not_eligible" };
     }
-    if (!voterWager) return { ok: false, reason: "not_eligible" };
     return { ok: false, reason: "already_voted" };
   }
 

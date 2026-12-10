@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { applyScheduleMode, applySnapshotMode } from "../domain/cache-policy";
@@ -378,30 +379,138 @@ export async function applyGameUpdates(input: {
   return statements.length;
 }
 
+export type ProviderHealthState = {
+  lastRunAt?: Date;
+  lastStatus?: "running" | "succeeded" | "failed";
+  lastErrorCode?: string;
+  lastDurationMs?: number;
+  lastSuccessAt?: Date;
+};
+
+/**
+ * Single D1 batch for GET /api/health: schema tables, applied migrations,
+ * per-provider latest/last-success ingestion rows (via index seeks), and the
+ * latest buddy generation timestamp. Falls back cleanly if d1_migrations is
+ * absent on an unmigrated database.
+ */
+export async function readHealthSnapshot(
+  providers: readonly string[],
+): Promise<{
+  tables: { name: string }[];
+  migrations: { name: string }[] | null;
+  byProvider: Map<string, ProviderHealthState>;
+  lastAiGenerationAt?: Date;
+}> {
+  const rawDb = env.DB;
+  if (!rawDb) {
+    throw new Error("DB binding is not configured");
+  }
+  const uniqueProviders = [...new Set(providers)];
+  const providerStmts: ReturnType<typeof rawDb.prepare>[] = [];
+  for (const provider of uniqueProviders) {
+    providerStmts.push(
+      rawDb
+        .prepare(
+          "select status, started_at, duration_ms, error_code from ingestion_runs where provider = ?1 order by started_at desc limit 1",
+        )
+        .bind(provider),
+      rawDb
+        .prepare(
+          "select started_at from ingestion_runs where provider = ?1 and status = 'succeeded' order by started_at desc limit 1",
+        )
+        .bind(provider),
+    );
+  }
+
+  let tables: { name: string }[] = [];
+  let migrations: { name: string }[] | null = null;
+  let lastAiMs: number | null = null;
+  const byProvider = new Map<string, ProviderHealthState>();
+
+  try {
+    // One single D1 round trip for schema, migrations, AI timestamp, and all providers.
+    const results = await rawDb.batch([
+      rawDb.prepare("select name from sqlite_master where type = 'table'"),
+      rawDb.prepare("select name from d1_migrations"),
+      rawDb.prepare("select max(created_at) as last_gen from buddy_messages"),
+      ...providerStmts,
+    ]);
+    tables = (results[0]?.results ?? []) as { name: string }[];
+    migrations = (results[1]?.results ?? []) as { name: string }[];
+    const aiRow = (results[2]?.results?.[0] ?? undefined) as
+      { last_gen: number | null } | undefined;
+    lastAiMs = aiRow?.last_gen ?? null;
+    for (let i = 0; i < uniqueProviders.length; i += 1) {
+      const provider = uniqueProviders[i]!;
+      const latest = results[3 + i * 2]?.results?.[0] as
+        | {
+            status: "running" | "succeeded" | "failed";
+            started_at: number;
+            duration_ms: number | null;
+            error_code: string | null;
+          }
+        | undefined;
+      const succeeded = results[4 + i * 2]?.results?.[0] as
+        { started_at: number } | undefined;
+      byProvider.set(provider, {
+        lastRunAt: latest ? new Date(latest.started_at) : undefined,
+        lastStatus: latest?.status,
+        lastErrorCode: latest?.error_code ?? undefined,
+        lastDurationMs: latest?.duration_ms ?? undefined,
+        lastSuccessAt: succeeded ? new Date(succeeded.started_at) : undefined,
+      });
+    }
+  } catch {
+    // Fallback when d1_migrations or another table is absent on an unmigrated DB.
+    const tablesRes = await rawDb
+      .prepare("select name from sqlite_master where type = 'table'")
+      .all<{ name: string }>();
+    tables = tablesRes.results ?? [];
+    migrations = null;
+  }
+
+  return {
+    tables,
+    migrations,
+    byProvider,
+    lastAiGenerationAt: lastAiMs == null ? undefined : new Date(lastAiMs),
+  };
+}
+
 export async function getProviderHealthState(provider: string) {
   const database = getDatabase();
-  const [latest] = await database
-    .select({
-      status: ingestionRuns.status,
-      startedAt: ingestionRuns.startedAt,
-      durationMs: ingestionRuns.durationMs,
-      errorCode: ingestionRuns.errorCode,
-    })
-    .from(ingestionRuns)
-    .where(eq(ingestionRuns.provider, provider))
-    .orderBy(desc(ingestionRuns.startedAt))
-    .limit(1);
-  const [succeeded] = await database
-    .select({ startedAt: ingestionRuns.startedAt })
-    .from(ingestionRuns)
-    .where(
-      and(
-        eq(ingestionRuns.provider, provider),
-        eq(ingestionRuns.status, "succeeded"),
-      ),
-    )
-    .orderBy(desc(ingestionRuns.startedAt))
-    .limit(1);
+  const [[latest], [succeeded]] = (await runBatch([
+    database
+      .select({
+        status: ingestionRuns.status,
+        startedAt: ingestionRuns.startedAt,
+        durationMs: ingestionRuns.durationMs,
+        errorCode: ingestionRuns.errorCode,
+      })
+      .from(ingestionRuns)
+      .where(eq(ingestionRuns.provider, provider))
+      .orderBy(desc(ingestionRuns.startedAt))
+      .limit(1),
+    database
+      .select({ startedAt: ingestionRuns.startedAt })
+      .from(ingestionRuns)
+      .where(
+        and(
+          eq(ingestionRuns.provider, provider),
+          eq(ingestionRuns.status, "succeeded"),
+        ),
+      )
+      .orderBy(desc(ingestionRuns.startedAt))
+      .limit(1),
+  ])) as [
+    {
+      status: "running" | "succeeded" | "failed";
+      startedAt: Date;
+      durationMs: number | null;
+      errorCode: string | null;
+    }[],
+    { startedAt: Date }[],
+  ];
   return {
     lastRunAt: latest?.startedAt,
     lastStatus: latest?.status,

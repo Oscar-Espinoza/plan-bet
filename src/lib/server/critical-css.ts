@@ -114,16 +114,20 @@ type Node =
 
 type Sheet = {
   nodes: Node[];
-  keyframes: { name: string; text: string }[];
+  keyframes: { name: string; pattern: RegExp | null; text: string }[];
 };
 
 const TRUE: Pred = () => true;
 
 const indexCache = new Map<string, Sheet>();
 
+export function buildDocumentProfile(html: string): Profile {
+  return profileDocument(html);
+}
+
 export function pruneCriticalCss(
   css: string,
-  html: string,
+  htmlOrProfile: string | Profile,
 ): { css: string; ms: number } {
   const perfStart = performance.now();
   const wallStart = Date.now();
@@ -135,7 +139,10 @@ export function pruneCriticalCss(
   });
   try {
     const sheet = stylesheetIndex(css);
-    const doc = profileDocument(html);
+    const doc =
+      typeof htmlOrProfile === "string"
+        ? profileDocument(htmlOrProfile)
+        : htmlOrProfile;
     const pruned = applySheet(sheet, doc);
     if (pruned.length < css.length * 0.05) return finish(css);
     return finish(pruned);
@@ -164,11 +171,7 @@ function applySheet(sheet: Sheet, doc: Profile): string {
   const css = out.join("");
   let frames = "";
   for (const frame of sheet.keyframes) {
-    if (!frame.name) continue;
-    const pattern = new RegExp(
-      `(?<![\\w-])${escapeRegExp(frame.name)}(?![\\w-])`,
-    );
-    if (pattern.test(css)) frames += frame.text;
+    if (frame.pattern && frame.pattern.test(css)) frames += frame.text;
   }
   return css + frames;
 }
@@ -332,7 +335,10 @@ function pushBlock(
     lower.startsWith("@-webkit-keyframes")
   ) {
     const name = prelude.split(/\s+/)[1] ?? "";
-    keyframes.push({ name, text: `${prelude}{${body}}` });
+    const pattern = name
+      ? new RegExp(`(?<![\\w-])${escapeRegExp(name)}(?![\\w-])`)
+      : null;
+    keyframes.push({ name, pattern, text: `${prelude}{${body}}` });
     return;
   }
   if (lower.startsWith("@")) {

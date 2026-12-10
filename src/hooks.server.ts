@@ -277,9 +277,25 @@ async function resolveWithEdgeCache(
   );
 }
 
+function hasBetterAuthCookie(cookieHeader: string | null): boolean {
+  if (!cookieHeader) return false;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    const name = (eq === -1 ? part : part.slice(0, eq)).trim();
+    if (
+      name.startsWith("better-auth.") ||
+      name.startsWith("__Secure-better-auth.")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
   const requestUrl = new URL(event.request.url);
-  const signedIn = hasSessionCookie(event.request.headers.get("cookie"));
+  const cookieHeader = event.request.headers.get("cookie");
+  const signedIn = hasSessionCookie(cookieHeader);
   event.locals.signedIn = signedIn;
   event.locals.user = null;
   event.locals.session = null;
@@ -308,21 +324,34 @@ export const handle: Handle = async ({ event, resolve }) => {
     return apiFailure("maintenance", MAINTENANCE_MESSAGE, context);
   }
 
-  if (isAuthConfigured()) {
+  const isAuthRoute =
+    requestUrl.pathname === "/api/auth" ||
+    requestUrl.pathname.startsWith("/api/auth/");
+
+  // Anonymous requests with no Better Auth cookies cannot hold a session and
+  // are not auth endpoints; skip initializing Better Auth on the hot path.
+  if (
+    isAuthConfigured() &&
+    (isAuthRoute || hasBetterAuthCookie(cookieHeader))
+  ) {
     const auth = getAuth();
-    const session = await auth.api.getSession({
-      headers: event.request.headers,
-    });
-    if (session) {
-      event.locals.session = session.session;
-      event.locals.user = session.user;
+    if (signedIn) {
+      const session = await auth.api.getSession({
+        headers: event.request.headers,
+      });
+      if (session) {
+        event.locals.session = session.session;
+        event.locals.user = session.user;
+      }
     }
-    return svelteKitHandler({
-      auth,
-      event,
-      building,
-      resolve: (requestEvent) => resolveWithEdgeCache(requestEvent, resolve),
-    });
+    if (isAuthRoute) {
+      return svelteKitHandler({
+        auth,
+        event,
+        building,
+        resolve: (requestEvent) => resolveWithEdgeCache(requestEvent, resolve),
+      });
+    }
   }
 
   return resolveWithEdgeCache(event, resolve);
