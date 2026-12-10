@@ -7,13 +7,17 @@
  * Prints MONEY SCENARIO OK, then runs scripts/verify/ledger-invariants.sql and
  * prints LEDGER INVARIANTS OK when that query returns no rows.
  */
-import { execFileSync } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import {
+  argBase as readArgBase,
+  d1,
+  readDevVar,
+  root,
+  signSession,
+  sqlString,
+} from "./d1-local.ts";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const HOUSE_PRICE = 1.85;
 const STAKE = 10;
 const MARKET_ID = "baseball-moneyline";
@@ -31,71 +35,7 @@ function pass(step) {
   console.log(`PASS ${step}`);
 }
 
-function argBase() {
-  const index = process.argv.indexOf("--base");
-  const value =
-    index === -1 ? "http://localhost:8787" : process.argv[index + 1];
-  if (!value) throw new Error("Missing value for --base");
-  return value.replace(/\/+$/, "");
-}
-
-function readDevVar(name) {
-  const text = readFileSync(resolve(root, ".dev.vars"), "utf8");
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq === -1) continue;
-    if (trimmed.slice(0, eq) === name) return trimmed.slice(eq + 1).trim();
-  }
-  throw new Error(`${name} is missing from .dev.vars`);
-}
-
-function signSession(token, secret) {
-  const signature = createHmac("sha256", secret).update(token).digest("base64");
-  return encodeURIComponent(`${token}.${signature}`);
-}
-
-function d1(command) {
-  let stdout = "";
-  let stderr = "";
-  try {
-    stdout = execFileSync(
-      "pnpm",
-      [
-        "exec",
-        "wrangler",
-        "d1",
-        "execute",
-        "DB",
-        "--local",
-        "--env",
-        "preview",
-        "--json",
-        "--command",
-        command,
-      ],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-  } catch (error) {
-    stdout = error.stdout?.toString() ?? "";
-    stderr = error.stderr?.toString() ?? "";
-    throw new Error(
-      `D1 command failed: ${command}\n${stderr}\n${stdout}`.slice(0, 2000),
-    );
-  }
-  const start = stdout.indexOf("[");
-  const end = stdout.lastIndexOf("]");
-  if (start === -1 || end === -1) {
-    throw new Error(`D1 output was not JSON: ${stdout.slice(0, 500)}`);
-  }
-  const parsed = JSON.parse(stdout.slice(start, end + 1));
-  return parsed[0]?.results ?? [];
-}
-
-function sqlString(value) {
-  return `'${String(value).replaceAll("'", "''")}'`;
-}
+const argBase = () => readArgBase("http://localhost:8787");
 
 function counts(userId) {
   const [row] = d1(`

@@ -24,11 +24,10 @@ import {
   openSync,
   closeSync,
 } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { d1, root, sqlString } from "./d1-local.ts";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const GAME_ROUTE = "/games/mlb-nyy-01";
 const failures: string[] = [];
 const children: number[] = [];
@@ -66,50 +65,6 @@ async function pickPorts() {
     }
   }
   throw new Error("No free port pair in 8790-8798");
-}
-
-function sqlString(value: string) {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
-function d1(command: string) {
-  let stdout = "";
-  let stderr = "";
-  try {
-    stdout = execFileSync(
-      "pnpm",
-      [
-        "exec",
-        "wrangler",
-        "d1",
-        "execute",
-        "DB",
-        "--local",
-        "--env",
-        "preview",
-        "--json",
-        "--command",
-        command,
-      ],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-  } catch (error) {
-    const failed = error as { stdout?: string; stderr?: string };
-    stdout = failed.stdout?.toString() ?? "";
-    stderr = failed.stderr?.toString() ?? "";
-    throw new Error(
-      `D1 command failed: ${command}\n${stderr}\n${stdout}`.slice(0, 2000),
-    );
-  }
-  const start = stdout.indexOf("[");
-  const end = stdout.lastIndexOf("]");
-  if (start === -1 || end === -1) {
-    throw new Error(`D1 output was not JSON: ${stdout.slice(0, 500)}`);
-  }
-  const parsed = JSON.parse(stdout.slice(start, end + 1)) as {
-    results?: Record<string, unknown>[];
-  }[];
-  return parsed[0]?.results ?? [];
 }
 
 function countUserRows(conversation: string) {
@@ -430,20 +385,29 @@ async function main() {
     resetBuddyRows();
     await fetch(`http://127.0.0.1:${stub}/reset`, { method: "POST" });
     const sessionId = randomUUID();
-    let sessionOk = true;
-    let sessionDetail = "";
-    for (let index = 1; index <= 30; index += 1) {
-      const response = await postBuddy(
-        base,
-        turnBody(`session turn ${index} ${randomUUID()}`, sessionId),
-      );
-      if (response.status !== 200) {
-        sessionOk = false;
-        sessionDetail = `turn ${index} status ${response.status}`;
-        break;
-      }
-      await response.text();
-    }
+    const firstTurn = await postBuddy(
+      base,
+      turnBody(`session turn 1 ${randomUUID()}`, sessionId),
+    );
+    await firstTurn.text();
+    const [hashes] = d1(
+      `select session_hash as sessionHash, ip_hash as ipHash from buddy_messages where role = 'user' limit 1`,
+    );
+    const sessionHash = String(hashes?.sessionHash ?? "");
+    const ipHash = String(hashes?.ipHash ?? "");
+    // Seed turns 2..29 directly in SQLite to test the exact 30->31 boundary without 28 extra HTTP round trips.
+    const nowMs = Date.now();
+    const sessionValues = Array.from({ length: 28 }, (_, i) => {
+      return `(${sqlString(randomUUID())}, ${sqlString(randomUUID())}, null, ${sqlString(sessionHash)}, ${sqlString(ipHash)}, 'user', 'seeded ${i + 2}', 'game', '[]', 'ok', ${nowMs})`;
+    }).join(",");
+    d1(
+      `insert into buddy_messages (id, conversation, user_id, session_hash, ip_hash, role, text, route, fact_ids, status, created_at) values ${sessionValues}`,
+    );
+    const turn30 = await postBuddy(
+      base,
+      turnBody(`session turn 30 ${randomUUID()}`, sessionId),
+    );
+    await turn30.text();
     const hitsAfter30 = stubHits;
     const refused = await postBuddy(
       base,
@@ -459,9 +423,10 @@ async function main() {
         ? (refusedPayload as { error: { code: string } }).error.code
         : "";
     if (
-      sessionOk &&
-      hitsAfter30 === 30 &&
-      stubHits === 30 &&
+      firstTurn.status === 200 &&
+      turn30.status === 200 &&
+      hitsAfter30 === 2 &&
+      stubHits === 2 &&
       refused.status === 429 &&
       refusedCode === "quota_exceeded"
     ) {
@@ -469,26 +434,24 @@ async function main() {
     } else {
       fail(
         "(c)",
-        `${sessionDetail} hitsAfter30=${hitsAfter30} hits=${stubHits} status=${refused.status} code=${refusedCode}`,
+        `first=${firstTurn.status} t30=${turn30.status} hitsAfter30=${hitsAfter30} hits=${stubHits} status=${refused.status} code=${refusedCode}`,
       );
     }
 
     resetBuddyRows();
     await fetch(`http://127.0.0.1:${stub}/reset`, { method: "POST" });
-    let ipOk = true;
-    let ipDetail = "";
-    for (let index = 1; index <= 100; index += 1) {
-      const response = await postBuddy(
-        base,
-        turnBody(`ip turn ${index} ${randomUUID()}`),
-      );
-      if (response.status !== 200) {
-        ipOk = false;
-        ipDetail = `turn ${index} status ${response.status}`;
-        break;
-      }
-      await response.text();
-    }
+    // Seed 99 prior user rows for this IP hash across distinct sessions to test the exact 100->101 boundary.
+    const ipValues = Array.from({ length: 99 }, (_, i) => {
+      return `(${sqlString(randomUUID())}, ${sqlString(randomUUID())}, null, ${sqlString(`seed-session-${i}`)}, ${sqlString(ipHash)}, 'user', 'seeded ip ${i + 1}', 'game', '[]', 'ok', ${nowMs})`;
+    }).join(",");
+    d1(
+      `insert into buddy_messages (id, conversation, user_id, session_hash, ip_hash, role, text, route, fact_ids, status, created_at) values ${ipValues}`,
+    );
+    const turn100 = await postBuddy(
+      base,
+      turnBody(`ip turn 100 ${randomUUID()}`),
+    );
+    await turn100.text();
     const hitsAfter100 = stubHits;
     const ipRefused = await postBuddy(
       base,
@@ -504,9 +467,9 @@ async function main() {
         ? (ipPayload as { error: { code: string } }).error.code
         : "";
     if (
-      ipOk &&
-      hitsAfter100 === 100 &&
-      stubHits === 100 &&
+      turn100.status === 200 &&
+      hitsAfter100 === 1 &&
+      stubHits === 1 &&
       ipRefused.status === 429 &&
       ipCode === "quota_exceeded"
     ) {
@@ -514,7 +477,7 @@ async function main() {
     } else {
       fail(
         "(d)",
-        `${ipDetail} hitsAfter100=${hitsAfter100} hits=${stubHits} status=${ipRefused.status} code=${ipCode}`,
+        `t100=${turn100.status} hitsAfter100=${hitsAfter100} hits=${stubHits} status=${ipRefused.status} code=${ipCode}`,
       );
     }
 

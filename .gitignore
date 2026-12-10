@@ -19,3 +19,5 @@ docs/implementation/
 .diagram-design
 .vercel/
 tsconfig.tsbuildinfo
+.eslintcache
+.prettier-cache

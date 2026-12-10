@@ -3,41 +3,10 @@
  *   pnpm verify:settle
  *   tsx scripts/verify/settlement-scenario.ts
  */
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-
-function d1(command: string) {
-  const stdout = execFileSync(
-    "pnpm",
-    [
-      "exec",
-      "wrangler",
-      "d1",
-      "execute",
-      "DB",
-      "--local",
-      "--env",
-      "preview",
-      "--json",
-      "--command",
-      command,
-    ],
-    { cwd: root, encoding: "utf8" },
-  );
-  const start = stdout.indexOf("[");
-  const end = stdout.lastIndexOf("]");
-  const parsed = JSON.parse(stdout.slice(start, end + 1));
-  return parsed[0]?.results ?? [];
-}
-
-function sqlString(value: string) {
-  return `'${String(value).replaceAll("'", "''")}'`;
-}
+import { resolve } from "node:path";
+import { d1, root, sqlString } from "./d1-local.ts";
 
 async function loadSettle() {
   const { register } = await import("node:module");
@@ -194,6 +163,7 @@ async function main() {
       select w.id as wager_id, c.amount, c.outcome, w.potential_return, w.stake
       from wagers w
       join credit_entries c on c.wager_id = w.id and c.kind = 'return'
+      where w.user_id = ${sqlString(userId)}
       order by w.id
     `);
     console.log("RETURN ROWS", JSON.stringify(returns));
@@ -213,7 +183,9 @@ async function main() {
       process.exit(1);
     }
 
-    const amounts = returns.map((row: { amount: number }) => row.amount).sort();
+    const amounts = returns
+      .map((row) => Number(row.amount))
+      .sort((a, b) => a - b);
     if (JSON.stringify(amounts) !== JSON.stringify([0, 10, 19])) {
       console.error("unexpected return amounts", amounts);
       process.exit(1);

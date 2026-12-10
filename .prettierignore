@@ -10,3 +10,7 @@ migration-out/
 pnpm-lock.yaml
 .impeccable/
 .dashboard/
+.eslintcache
+.prettier-cache
+static/
+docs/**/*.png
