@@ -1,10 +1,14 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Component } from "svelte";
   import type { WagerPanelData } from "#lib/shared/wager-view";
   import { arrive } from "../motion";
   import { useTranslation } from "../language.svelte";
-  import BetSlip from "./bet-slip.svelte";
   import BetSlipSkeleton from "./bet-slip-skeleton.svelte";
+
+  type BetSlipProps = {
+    data: WagerPanelData;
+    matchup?: { home: string; away: string };
+  };
 
   let {
     wagering,
@@ -25,16 +29,21 @@
   // Keep the last resolved panel across refreshAll() so the slip does not
   // flash back to the skeleton while the next read is in flight.
   let shown = $state<WagerPanelData | undefined>();
+  let BetSlip = $state<Component<BetSlipProps> | null>(null);
   let failed = $state(false);
   let aside = $state<HTMLElement | null>(null);
 
   $effect(() => {
     const request = wagering;
     let active = true;
-    void request.then(
-      (value) => {
+    const slipImport = BetSlip
+      ? Promise.resolve(BetSlip)
+      : import("./bet-slip.svelte").then((m) => m.default);
+    void Promise.all([request, slipImport]).then(
+      ([value, component]) => {
         if (!active) return;
         const first = shown === undefined;
+        BetSlip = component;
         shown = value;
         failed = false;
         if (first) {
@@ -59,13 +68,14 @@
   });
 </script>
 
-{#if shown}
+{#if shown && BetSlip}
+  {@const Slip = BetSlip}
   <aside
     bind:this={aside}
     class="mp-action"
     aria-label={i18n.t(finished ? "Your match results" : "Place a bet")}
   >
-    <BetSlip data={shown} matchup={{ home, away }} />
+    <Slip data={shown} matchup={{ home, away }} />
   </aside>
 {:else if failed}
   <aside class="mp-action" aria-label={i18n.t("Place a bet")}>

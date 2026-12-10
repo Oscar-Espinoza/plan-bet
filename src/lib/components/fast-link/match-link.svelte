@@ -2,12 +2,10 @@
   import type { Snippet } from "svelte";
   import type { HTMLAnchorAttributes } from "svelte/elements";
   import { slowConnection } from "../connection";
-  import type { PreviewMetadata } from "../navigation.svelte";
   import NavigationLink from "./navigation-link.svelte";
 
   type Props = Omit<HTMLAnchorAttributes, "href" | "children"> & {
     href: string;
-    preview?: PreviewMetadata;
     children?: Snippet;
     eager?: boolean;
     visiblePrefetch?: boolean;

@@ -26,22 +26,31 @@ export function viewerZone(value: string | null | undefined) {
   }
 }
 
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+const shortDateFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function formatDateTime(
   value: string,
   locale?: string,
   timeZone?: string,
 ) {
-  return new Intl.DateTimeFormat(locale, {
-    timeZone,
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    hourCycle: locale?.startsWith("es") ? "h23" : undefined,
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(new Date(value));
+  const key = `${locale ?? ""}:${timeZone ?? ""}`;
+  let fmt = dateTimeFormatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, {
+      timeZone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      hourCycle: locale?.startsWith("es") ? "h23" : undefined,
+      minute: "2-digit",
+      timeZoneName: "short",
+    });
+    dateTimeFormatters.set(key, fmt);
+  }
+  return fmt.format(new Date(value));
 }
 
 export function formatShortDate(
@@ -49,20 +58,15 @@ export function formatShortDate(
   locale?: string,
   timeZone?: string,
 ) {
-  return new Intl.DateTimeFormat(locale, {
-    timeZone,
-    month: "short",
-    day: "numeric",
-  }).format(new Date(value));
-}
-
-/**
- * Maps cited evidence IDs to their `[n]` superscript numbers in a fact list's
- * own order, so a fact keeps the same number across every piece of prose
- * that cites it — the brief and the buddy both render through this.
- */
-export function citedRefs(facts: { id: string }[], ids: string[]) {
-  return facts
-    .map((fact, index) => (ids.includes(fact.id) ? index + 1 : 0))
-    .filter(Boolean);
+  const key = `${locale ?? ""}:${timeZone ?? ""}`;
+  let fmt = shortDateFormatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, {
+      timeZone,
+      month: "short",
+      day: "numeric",
+    });
+    shortDateFormatters.set(key, fmt);
+  }
+  return fmt.format(new Date(value));
 }

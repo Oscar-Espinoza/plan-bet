@@ -258,20 +258,6 @@ export function refreshSportData(
   return refresh;
 }
 
-export function refreshSoccerData(
-  requestId = crypto.randomUUID(),
-  now = new Date(),
-) {
-  return refreshSportData("soccer", requestId, now);
-}
-
-export function refreshBaseballData(
-  requestId = crypto.randomUUID(),
-  now = new Date(),
-) {
-  return refreshSportData("baseball", requestId, now);
-}
-
 async function storedSchedule(slug: TeamSlug, now: Date) {
   try {
     return await readStoredSchedule(slug, now);

@@ -7,15 +7,14 @@
   import UsersRound from "@lucide/svelte/icons/users-round";
   import { cn } from "#lib/shared/utils";
   import { bandHeight } from "./band-height";
-  import { CRUMB_SLOT_ID } from "./breadcrumb-portal.svelte";
   import { fullCssReady } from "./full-css";
-  import HydrateStore from "./hydrate-store.svelte";
   import { useTranslation } from "./language.svelte";
   import LanguageLinks from "./language-links.svelte";
   import { useNavigationPreview } from "./navigation.svelte";
-  import TourBar from "./tour-bar.svelte";
   import LocalLink from "./fast-link/local-link.svelte";
   import NavigationLink from "./fast-link/navigation-link.svelte";
+
+  const CRUMB_SLOT_ID = "topbar-crumb";
 
   const navItems = [
     { href: "/", label: "Games", icon: CircleDot },
@@ -37,6 +36,21 @@
   const showTour = $derived(page.url.pathname === "/" || onGame);
   const showBuddy = $derived(page.url.pathname !== "/" && !onGame);
   let BuddyLauncher = $state<Component | null>(null);
+  let TourBar = $state<Component | null>(null);
+
+  $effect(() => {
+    void import("#lib/state/store.svelte").then(({ matchday }) => {
+      matchday.hydrate();
+    });
+  });
+
+  $effect(() => {
+    if (showTour && !TourBar) {
+      void import("./tour-bar.svelte").then((module) => {
+        TourBar = module.default;
+      });
+    }
+  });
 
   $effect(() => {
     if (showBuddy && !BuddyLauncher) {
@@ -56,7 +70,6 @@
 </script>
 
 <div class="app-shell">
-  <HydrateStore />
   <a class="skip-link" href="#main-content">{i18n.t("Skip to main content")}</a>
   <div class="workspace">
     <header class="topbar">
@@ -165,8 +178,9 @@
       </LocalLink>
     {/each}
   </nav>
-  {#if showTour}
-    <TourBar />
+  {#if showTour && TourBar}
+    {@const Tour = TourBar}
+    <Tour />
   {/if}
   {#if showBuddy && BuddyLauncher}
     {@const Launcher = BuddyLauncher}

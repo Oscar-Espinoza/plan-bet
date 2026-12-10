@@ -1,11 +1,9 @@
 <script lang="ts">
   import Ticket from "@lucide/svelte/icons/ticket";
   import {
-    inMarketCategory,
-    marketsFor,
     namedSelection,
-    type Market,
-  } from "#lib/shared/markets";
+    popularSkeletonMarkets,
+  } from "#lib/shared/market-labels";
   import { useTranslation } from "../language.svelte";
   import Button from "../ui/button.svelte";
 
@@ -25,11 +23,7 @@
     sport === "soccer" ? "Goals" : "Runs",
     "Teams",
   ]);
-  const markets = $derived(
-    marketsFor(sport).filter((market: Market) =>
-      inMarketCategory(market, "popular"),
-    ),
-  );
+  const markets = $derived(popularSkeletonMarkets(sport));
 </script>
 
 <aside

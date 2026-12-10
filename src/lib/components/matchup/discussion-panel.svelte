@@ -1,8 +1,13 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Component } from "svelte";
   import type { SocialDiscussionView } from "#lib/shared/comment-view";
   import { arrive } from "../motion";
-  import GroupDiscussion from "./group-discussion.svelte";
+
+  type GroupDiscussionProps = {
+    routeId: string;
+    discussion: SocialDiscussionView;
+    matchup?: { home: string; away: string };
+  };
 
   let {
     discussion,
@@ -16,14 +21,20 @@
 
   const mountedAt = performance.now();
   let shown = $state<SocialDiscussionView | null | undefined>();
+  let GroupDiscussion = $state<Component<GroupDiscussionProps> | null>(null);
   let root = $state<HTMLDivElement | null>(null);
 
   $effect(() => {
     const request = discussion;
     let active = true;
     void request.then(
-      (value) => {
+      async (value) => {
         if (!active) return;
+        if (value && !GroupDiscussion) {
+          const loaded = await import("./group-discussion.svelte");
+          if (!active) return;
+          GroupDiscussion = loaded.default;
+        }
         const first = shown === undefined;
         shown = value;
         if (first && value) {
@@ -40,8 +51,9 @@
   });
 </script>
 
-{#if shown}
+{#if shown && GroupDiscussion}
+  {@const Discussion = GroupDiscussion}
   <div bind:this={root}>
-    <GroupDiscussion {routeId} discussion={shown} {matchup} />
+    <Discussion {routeId} discussion={shown} {matchup} />
   </div>
 {/if}

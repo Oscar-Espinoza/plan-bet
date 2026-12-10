@@ -2,9 +2,6 @@ import type spanishMessages from "./messages.es.json";
 export type Locale = "en" | "es";
 export type Message = keyof typeof spanishMessages;
 export type TranslationValues = Record<string, string | number | undefined>;
-export function parseLocale(value: string | undefined): Locale {
-  return value === "es" ? "es" : "en";
-}
 
 /**
  * The reader's saved choice (the `locale` cookie) wins; without one, the
@@ -47,7 +44,6 @@ export function registerSpanish(messages: Record<string, string>) {
   spanish = messages;
   templates = undefined;
 }
-export const hasSpanish = () => spanish !== undefined;
 
 // Some existing API responses and stored wager labels contain interpolated
 // English. Match only complete known messages, never words in user content.
@@ -101,14 +97,26 @@ export function translate(
     values[key] === undefined ? match : String(values[key]),
   );
 }
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+
+function getNumberFormatter(locale: Locale, decimals?: number) {
+  const key = `${locale}:${decimals ?? ""}`;
+  let fmt = numberFormatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(intlLocale(locale), {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    numberFormatters.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function translator(locale: Locale) {
   return {
     locale,
     formatNumber: (value: number, decimals?: number) =>
-      new Intl.NumberFormat(intlLocale(locale), {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      }).format(value),
+      getNumberFormatter(locale, decimals).format(value),
     t: (message: string | null | undefined, values?: TranslationValues) =>
       translate(locale, message, values),
   };

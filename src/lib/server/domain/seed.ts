@@ -367,11 +367,11 @@ export function generateGames(
   });
 }
 
-export const gamesByTeam = Object.fromEntries(
-  teams.map((team) => [team.slug, generateGames(team.slug)]),
-) as Record<TeamSlug, GameSummary[]>;
-
-export const allGames = Object.values(gamesByTeam).flat();
+const demoGameTeamById = new Map<string, TeamSlug>(
+  (Object.entries(gameTemplates) as [TeamSlug, GameTemplate[]][]).flatMap(
+    ([slug, templates]) => templates.map((t) => [t.id, slug] as const),
+  ),
+);
 
 const soccerContexts: Record<"real-madrid" | "barcelona", SoccerContext> = {
   "real-madrid": {
@@ -574,31 +574,12 @@ export function getTeam(slug: TeamSlug | string) {
 }
 
 export function getGame(id: string, now = new Date()) {
-  for (const team of teams) {
-    const game = generateGames(team.slug, now).find(
-      (candidate) => candidate.id === id,
-    );
-    if (game) return game;
-  }
+  const teamSlug = demoGameTeamById.get(id);
+  if (!teamSlug) return undefined;
+  return generateGames(teamSlug, now).find((candidate) => candidate.id === id);
 }
 
 export function getSnapshot(id: string, now = new Date()) {
   const game = getGame(id, now);
   return game ? makeSnapshot(game) : undefined;
-}
-
-export function validateSeedData() {
-  const currentSnapshots = allGames.map((game) => makeSnapshot(game));
-  const parsedTeams = teamSchema.array().parse(teams);
-  const parsedGames = gameSummarySchema.array().parse(allGames);
-  const parsedSnapshots = gameSnapshotSchema.array().parse(currentSnapshots);
-  for (const snapshot of parsedSnapshots) {
-    const sourceIds = new Set(snapshot.sources.map((source) => source.id));
-    for (const fact of snapshot.evidenceFacts) {
-      if (!sourceIds.has(fact.sourceId)) {
-        throw new Error(`Evidence fact ${fact.id} references a missing source`);
-      }
-    }
-  }
-  return { teams: parsedTeams, games: parsedGames, snapshots: parsedSnapshots };
 }

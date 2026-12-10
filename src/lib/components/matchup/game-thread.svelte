@@ -67,16 +67,16 @@
   });
 
   const comments = $derived.by(() => {
+    const threadIds = new Set(thread.comments.map((comment) => comment.id));
+    const voteSet = new Set(optimisticVotes);
     const merged = [
       ...thread.comments,
-      ...localComments.filter(
-        (local) => !thread.comments.some((comment) => comment.id === local.id),
-      ),
+      ...localComments.filter((local) => !threadIds.has(local.id)),
     ]
       .map((comment) => {
         const added = (["shame", "slander"] as const).filter(
           (kind) =>
-            optimisticVotes.includes(`${comment.id}:${kind}`) &&
+            voteSet.has(`${comment.id}:${kind}`) &&
             !comment.viewerVoted.includes(kind),
         );
         return {
@@ -91,13 +91,24 @@
     return merged;
   });
 
-  const roots = $derived.by(() => {
+  const threadStructure = $derived.by(() => {
     const ids = new Set(comments.map((comment) => comment.id));
-    return comments.filter(
-      (comment) =>
-        !comment.parentCommentId || !ids.has(comment.parentCommentId),
-    );
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local grouping map
+    const repliesByRoot = new Map<string, GameCommentView[]>();
+    const rootList: GameCommentView[] = [];
+    for (const comment of comments) {
+      if (!comment.parentCommentId || !ids.has(comment.parentCommentId)) {
+        rootList.push(comment);
+      } else {
+        const list = repliesByRoot.get(comment.parentCommentId);
+        if (list) list.push(comment);
+        else repliesByRoot.set(comment.parentCommentId, [comment]);
+      }
+    }
+    return { roots: rootList, repliesByRoot };
   });
+
+  const expandedSet = $derived(new Set(expanded));
 
   function teamLabel(label: string) {
     if (matchup && /^(home|away)$/i.test(label)) {
@@ -266,11 +277,9 @@
     </p>
   {/if}
   <div class="discussion-threads">
-    {#each roots as root (root.id)}
-      {@const replies = comments.filter(
-        (comment) => comment.parentCommentId === root.id,
-      )}
-      {@const isExpanded = expanded.includes(root.id)}
+    {#each threadStructure.roots as root (root.id)}
+      {@const replies = threadStructure.repliesByRoot.get(root.id) ?? []}
+      {@const isExpanded = expandedSet.has(root.id)}
       <div class="discussion-thread">
         {@render commentArticle(root)}
         {#if replies.length > 0}

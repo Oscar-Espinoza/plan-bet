@@ -57,24 +57,28 @@ export function upcomingGroupFixtures(
           game.homeTeamSlug &&
           game.awayTeamSlug &&
           game.teamSlug !== game.homeTeamSlug
-        ),
+        ) && game.status === "scheduled",
     )
-    .filter(
-      (game) =>
-        game.status === "scheduled" &&
-        new Date(game.scheduledAt).getTime() > now,
-    )
-    .sort(
-      (a, b) =>
-        new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime(),
-    )
-    .slice(0, limit);
+    .map((game) => ({ game, at: Date.parse(game.scheduledAt) }))
+    .filter(({ at }) => at > now)
+    .sort((a, b) => a.at - b.at)
+    .slice(0, limit)
+    .map(({ game }) => game);
+
+  const activityByRoute = new Map<string, GroupMatchActivity>();
+  for (const entry of activity) {
+    if (entry.game && !activityByRoute.has(entry.game.id)) {
+      activityByRoute.set(entry.game.id, entry);
+    }
+    for (const { wager } of entry.bets) {
+      if (!activityByRoute.has(wager.routeId)) {
+        activityByRoute.set(wager.routeId, entry);
+      }
+    }
+  }
+
   return games.map((game) => {
-    const match = activity.find(
-      (entry) =>
-        entry.game?.id === game.id ||
-        entry.bets.some(({ wager }) => wager.routeId === game.id),
-    );
+    const match = activityByRoute.get(game.id);
     return {
       game,
       bettorIds: [...new Set(match?.bets.map(({ userId }) => userId) ?? [])],

@@ -18,7 +18,6 @@
     <NavigationLink
       class="group-card"
       href="/groups/{group.slug}"
-      preview={{ groupName: group.name }}
     >
       <span class="group-card-icon">
         <UsersRound aria-hidden="true" />

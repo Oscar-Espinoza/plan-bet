@@ -14,7 +14,7 @@
     GroupMatchActivity,
     GroupUpcomingFixture,
   } from "#lib/shared/group-activity";
-  import { wagerSelectionLabel } from "#lib/shared/markets";
+  import { wagerSelectionLabel } from "#lib/shared/market-labels";
   import { gameTeamLogo } from "#lib/shared/team-logos";
 
   type Member = { userId: string; name: string | null };
@@ -55,13 +55,19 @@
       ),
   );
 
+  const memberNameById = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- pure lookup map built in $derived
+    const map = new Map<string, string | null>();
+    for (const member of members) map.set(member.userId, member.name);
+    return map;
+  });
+
   function names(ids: string[]) {
     return ids
       .map((id) =>
         id === viewerId
           ? i18n.t("You")
-          : (members.find((member) => member.userId === id)?.name ??
-            i18n.t("Member")),
+          : (memberNameById.get(id) ?? i18n.t("Member")),
       )
       .join(", ");
   }
@@ -141,10 +147,11 @@
     </h2>
     <ul>
       {#each fixtures as fixture (fixture.game.id)}
+        {@const bettorSet = new Set(fixture.bettorIds)}
         {@const missing = members
           .map((member) => member.userId)
-          .filter((id) => !fixture.bettorIds.includes(id))}
-        {@const viewerIn = fixture.bettorIds.includes(viewerId)}
+          .filter((id) => !bettorSet.has(id))}
+        {@const viewerIn = bettorSet.has(viewerId)}
         <li>
           <div class="group-upcoming-game">
             <span class="group-upcoming-teams">
@@ -257,8 +264,7 @@
             <div class="group-match-picks" id="picks-{match.canonicalGameId}">
               {#each shownBets as bet (bet.wager.id)}
                 {@const name =
-                  members.find((member) => member.userId === bet.userId)
-                    ?.name ?? i18n.t("Member")}
+                  memberNameById.get(bet.userId) ?? i18n.t("Member")}
                 {@const selection =
                   game && ["Home", "Away"].includes(bet.wager.selectionLabel)
                     ? bet.wager.selectionId === "home"

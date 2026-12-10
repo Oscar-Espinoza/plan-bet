@@ -5,7 +5,7 @@
   import Trophy from "@lucide/svelte/icons/trophy";
   import type { MatchView } from "#lib/shared/game-view";
   import { useTranslation } from "./language.svelte";
-  import { contentSwap } from "./content-swap";
+  import type { contentSwap as ContentSwap } from "./content-swap";
   import ContextBlocks from "./matchup/context-blocks.svelte";
   import MatchChrome, { type MatchTab } from "./matchup/match-chrome.svelte";
   import StatusRibbon from "./matchup/status-ribbon.svelte";
@@ -25,11 +25,37 @@
   let panel = $state<HTMLElement | null>(null);
   let viewport = $state<HTMLElement | null>(null);
   let displayedTab = $state<MatchTab>("overview");
-  const swap = contentSwap(
-    () => (panel ? [panel] : []),
-    () => (viewport && panel ? { container: viewport, content: panel } : null),
-  );
-  onDestroy(swap.cancel);
+  let swap: ReturnType<typeof ContentSwap> | undefined;
+  let tabSeq = 0;
+  onDestroy(() => {
+    tabSeq++;
+    swap?.cancel();
+  });
+
+  async function switchTab(next: MatchTab, via?: "pointer" | "keyboard") {
+    if (next === tab && next === displayedTab) return;
+    tab = next;
+    const current = ++tabSeq;
+    if (via !== "pointer") {
+      swap?.cancel();
+      displayedTab = next;
+      return;
+    }
+    try {
+      const module = await import("./content-swap");
+      if (current !== tabSeq) return;
+      swap ??= module.contentSwap(
+        () => (panel ? [panel] : []),
+        () =>
+          viewport && panel ? { container: viewport, content: panel } : null,
+      );
+      void swap.run(() => {
+        displayedTab = next;
+      }, true);
+    } catch {
+      if (current === tabSeq) displayedTab = next;
+    }
+  }
 
   const homeTeam = $derived(view.identity.homeTeam);
   const awayTeam = $derived(view.identity.awayTeam);
@@ -91,11 +117,7 @@
     {view}
     {tab}
     onTabChange={(next, via) => {
-      if (next === tab && next === displayedTab) return;
-      tab = next;
-      void swap.run(() => {
-        displayedTab = next;
-      }, via === "pointer");
+      void switchTab(next, via);
     }}
   />
 

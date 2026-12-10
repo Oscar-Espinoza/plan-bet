@@ -3,14 +3,10 @@
   import type { Snippet } from "svelte";
   import { asRoute } from "../href";
   import type { HTMLAnchorAttributes } from "svelte/elements";
-  import {
-    useNavigationPreview,
-    type PreviewMetadata,
-  } from "../navigation.svelte";
+  import { useNavigationPreview } from "../navigation.svelte";
 
   type Props = Omit<HTMLAnchorAttributes, "href" | "children"> & {
     href: string;
-    preview?: PreviewMetadata;
     children?: Snippet;
     replace?: boolean;
     scroll?: boolean;
@@ -20,7 +16,6 @@
 
   let {
     href,
-    preview,
     children,
     replace = false,
     scroll,
@@ -59,7 +54,7 @@
       return;
     }
     event.preventDefault();
-    navigation.navigate(href, preview, { replace, scroll });
+    navigation.navigate(href, { replace, scroll });
   }
 </script>
 

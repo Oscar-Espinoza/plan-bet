@@ -1,33 +1,26 @@
 import type { GameSummary, Sport } from "../server/domain/contracts";
+import {
+  MIN_STAKE,
+  inMarketCategory,
+  namedSelection,
+  wagerSelectionLabel,
+  type Market,
+  type MarketCategory,
+  type MarketKind,
+  type Selection,
+} from "./market-labels";
 
-export type MarketKind =
-  | "match_result"
-  | "total"
-  | "both_teams_to_score"
-  | "exact_score"
-  | "double_chance"
-  | "draw_no_bet"
-  | "team_threshold"
-  | "clean_sheet"
-  | "handicap";
-export type MarketCategory = "popular" | "totals" | "teams";
-export type Grade = "won" | "lost" | "void";
-export type Selection = {
-  id: string;
-  label: string;
-  price: number;
-  threshold?: number;
-  handicap?: number;
-}; // decimal odds
-export type Market = {
-  id: string;
-  kind: MarketKind;
-  label: string;
-  line?: number;
-  category?: MarketCategory;
-  team?: "home" | "away";
-  selections: Selection[];
+export {
+  MIN_STAKE,
+  inMarketCategory,
+  namedSelection,
+  wagerSelectionLabel,
+  type Market,
+  type MarketCategory,
+  type MarketKind,
+  type Selection,
 };
+export type Grade = "won" | "lost" | "void";
 
 // ponytail: prices are static and identical for every game of a sport, so
 // they never move with the real market. The upgrade path is a priced feed
@@ -49,7 +42,6 @@ export const HOUSE_PRICES_VERSION = "2026-09-21";
  * ever reject it. The highest price is derived from the tables below, so
  * adding a longer price lowers the bound on its own.
  */
-export const MIN_STAKE = 1;
 export const INT4_MAX = 2_147_483_647;
 
 const SOCCER_EXACT_SCORE_PRICES = {
@@ -262,38 +254,6 @@ BASEBALL_MARKETS.push(
   ...teamMarkets("baseball"),
 );
 
-/** Self-contained labels survive history, group activity and notifications. */
-export function namedSelection(
-  market: Market,
-  selection: Selection,
-  matchup?: { home: string; away: string },
-): string {
-  if (matchup && market.kind === "draw_no_bet") {
-    return `${selection.id === "home" ? matchup.home : matchup.away} — draw no bet`;
-  }
-  if (
-    matchup &&
-    market.kind === "double_chance" &&
-    selection.id !== "home-away"
-  ) {
-    return `${selection.id === "home-draw" ? matchup.home : matchup.away} or draw`;
-  }
-  return market.team
-    ? `${matchup?.[market.team] ?? (market.team === "home" ? "Home" : "Away")} — ${selection.label}`
-    : selection.label;
-}
-
-export function inMarketCategory(
-  market: Market,
-  category: MarketCategory,
-): boolean {
-  if (category === "totals")
-    return ["total", "both_teams_to_score", "exact_score"].includes(
-      market.kind,
-    );
-  return (market.category ?? "popular") === category;
-}
-
 export function marketsFor(sport: Sport): Market[] {
   return sport === "soccer" ? SOCCER_MARKETS : BASEBALL_MARKETS;
 }
@@ -409,17 +369,6 @@ export function gradeSelection(
       return selectionId === `${homeScore}-${awayScore}` ? "won" : "lost";
     }
   }
-}
-
-/** Older wagers stored "Over" separately from its line; newer labels include it. */
-export function wagerSelectionLabel(wager: {
-  selectionLabel: string;
-  line?: number;
-}): string {
-  const { selectionLabel, line } = wager;
-  return line !== undefined && !selectionLabel.includes(String(line))
-    ? `${selectionLabel} ${line}`
-    : selectionLabel;
 }
 
 export const HIGHEST_PRICE = Math.max(

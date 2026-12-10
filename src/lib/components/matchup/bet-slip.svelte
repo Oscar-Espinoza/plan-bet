@@ -15,7 +15,7 @@
     wagerSelectionLabel,
     type Market,
     type MarketCategory,
-  } from "#lib/shared/markets";
+  } from "#lib/shared/market-labels";
   import { cn } from "#lib/shared/utils";
   import {
     CLOSED_COPY,

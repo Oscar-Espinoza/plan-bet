@@ -4,17 +4,12 @@
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { SvelteURL } from "svelte/reactivity";
   import { asRoute } from "../href";
-  import {
-    useNavigationPreview,
-    type PreviewMetadata,
-  } from "../navigation.svelte";
+  import { useNavigationPreview } from "../navigation.svelte";
   import NavigationLink from "./navigation-link.svelte";
 
   type Props = Omit<HTMLAnchorAttributes, "href" | "children"> & {
     href: string;
-    preview?: PreviewMetadata;
     children?: Snippet;
     replace?: boolean;
     scroll?: boolean;
@@ -60,21 +55,7 @@
       return;
     }
     event.preventDefault();
-    if (url.pathname === "/you" && url.searchParams.has("section")) {
-      const current = new SvelteURL(window.location.href);
-      current.searchParams.set(
-        "section",
-        url.searchParams.get("section") ?? "",
-      );
-      current.hash = url.hash;
-      void goto(
-        resolve(asRoute(`${current.pathname}${current.search}${current.hash}`)),
-        {
-          shallow: true,
-          reset: false,
-        },
-      );
-    } else if (replaceHistory) {
+    if (replaceHistory) {
       window.history.replaceState(
         window.history.state,
         "",

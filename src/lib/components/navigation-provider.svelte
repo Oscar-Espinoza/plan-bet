@@ -3,11 +3,7 @@
   import { goto, beforeNavigate, afterNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { asRoute } from "./href";
-  import {
-    provideNavigation,
-    type Destination,
-    type PreviewMetadata,
-  } from "./navigation.svelte";
+  import { provideNavigation, type Destination } from "./navigation.svelte";
 
   let { children }: { children: Snippet } = $props();
   let destination = $state<Destination | null>(null);
@@ -18,18 +14,11 @@
     get pending() {
       return flying ? destination : null;
     },
-    get destination() {
-      return destination;
-    },
-    navigate(
-      href: string,
-      metadata?: PreviewMetadata,
-      options?: { replace?: boolean; scroll?: boolean },
-    ) {
+    navigate(href: string, options?: { replace?: boolean; scroll?: boolean }) {
       const current = ++request;
       const pathname = new URL(href, window.location.href).pathname;
       // Start loading at the tap; retain the current page until the destination is ready.
-      destination = { href, pathname, metadata };
+      destination = { href, pathname };
       flying = true;
       void goto(resolve(asRoute(href)), {
         replace: options?.replace,

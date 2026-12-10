@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import type { boardMotion as BoardMotion } from "./board-motion";
-  import { SvelteDate } from "svelte/reactivity";
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Radio from "@lucide/svelte/icons/radio";
@@ -12,7 +11,6 @@
   import LocalDateTime from "#lib/components/local-date-time.svelte";
   import RelativeKickoff from "#lib/components/relative-kickoff.svelte";
   import { useTranslation } from "#lib/components/language.svelte";
-  import type { PreviewMetadata } from "#lib/components/navigation.svelte";
   import StatusTag from "#lib/components/ui/status-tag.svelte";
   import TeamLogo from "#lib/components/team-logo.svelte";
   import TimezoneLegend from "#lib/components/timezone-legend.svelte";
@@ -36,55 +34,44 @@
     { value: "baseball", label: "Baseball", href: "/?sport=baseball" },
   ];
 
-  function matchPreview(game: GameSummary): PreviewMetadata {
-    const team = data[game.teamSlug].team;
-    return {
-      match: {
-        identity: {
-          sport: game.sport,
-          competition: game.competition,
-          homeTeam: game.homeTeam,
-          awayTeam: game.awayTeam,
-          homeTeamLogo: gameTeamLogo(game, "home"),
-          awayTeamLogo: gameTeamLogo(game, "away"),
-          trackedSide: game.homeTeamSlug === team.slug ? "home" : "away",
-          clubColor: team.colors.primary,
-        },
-        timing: {
-          scheduledAt: game.scheduledAt,
-          startTimeTbd: game.startTimeTbd,
-          scheduledDate: game.scheduledDate,
-          status: game.status,
-          result: game.result,
-          venue: game.venue?.trim() || undefined,
-        },
-      },
-    };
-  }
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- module-level formatter cache
+  const dayKeyFormatters = new Map<string, Intl.DateTimeFormat>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- module-level formatter cache
+  const dayLabelFormatters = new Map<string, Intl.DateTimeFormat>();
 
-  function dayKey(value: string, tz?: string) {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(
-      new Date(value),
-    );
+  function dayKey(date: Date, tz?: string) {
+    const cacheKey = tz ?? "";
+    let fmt = dayKeyFormatters.get(cacheKey);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz });
+      dayKeyFormatters.set(cacheKey, fmt);
+    }
+    return fmt.format(date);
   }
 
   function dayLabel(
-    value: string,
+    date: Date,
+    key: string,
     tz: string | undefined,
     todayKey: string,
     tomorrowKey: string,
     locale: Locale,
   ) {
-    const key = dayKey(value, tz);
     if (key === todayKey) return "Today";
     if (key === tomorrowKey) return "Tomorrow";
     const language = intlLocale(locale);
-    const label = new Intl.DateTimeFormat(language, {
-      timeZone: tz,
-      weekday: "long",
-      month: "short",
-      day: "numeric",
-    }).format(new Date(value));
+    const cacheKey = `${language}:${tz ?? ""}`;
+    let fmt = dayLabelFormatters.get(cacheKey);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat(language, {
+        timeZone: tz,
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      });
+      dayLabelFormatters.set(cacheKey, fmt);
+    }
+    const label = fmt.format(date);
     return label.charAt(0).toLocaleUpperCase(language) + label.slice(1);
   }
 
@@ -145,7 +132,9 @@
           ) &&
           (sport === "all" || game.sport === sport),
       )
-      .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt)),
+      .map((game) => ({ game, at: Date.parse(game.scheduledAt) }))
+      .sort((a, b) => a.at - b.at)
+      .map(({ game }) => game),
   );
 
   const liveGames = $derived(games.filter((game) => game.status === "live"));
@@ -155,34 +144,39 @@
 
   const dayBuckets = $derived.by(() => {
     const tz = clock.timeZone;
-    const now = new SvelteDate(clock.now());
-    const todayKey = dayKey(now.toISOString(), tz);
-    const tomorrow = new SvelteDate(`${todayKey}T00:00:00Z`);
+    const now = new Date(clock.now());
+    const todayKey = dayKey(now, tz);
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local non-reactive date math
+    const tomorrow = new Date(`${todayKey}T00:00:00Z`);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-    const tomorrowKey = dayKey(tomorrow.toISOString(), "UTC");
+    const tomorrowKey = dayKey(tomorrow, "UTC");
     const locale = i18n.locale;
 
-    const groups: { key: string; label: string; games: GameSummary[] }[] = [];
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local grouping map
+    const byKey = new Map<
+      string,
+      { key: string; label: string; games: GameSummary[] }
+    >();
     for (const game of scheduledGames) {
       const dateOnly = game.startTimeTbd;
       const value = dateOnly
         ? `${game.scheduledDate ?? game.scheduledAt.slice(0, 10)}T00:00:00Z`
         : game.scheduledAt;
       const zone = dateOnly ? "UTC" : tz;
-      const key = dayKey(value, zone);
-      const group = groups.find((entry) => entry.key === key);
+      const date = new Date(value);
+      const key = dayKey(date, zone);
+      const group = byKey.get(key);
       if (group) {
         group.games.push(game);
       } else {
-        groups.push({
+        byKey.set(key, {
           key,
-          label: dayLabel(value, zone, todayKey, tomorrowKey, locale),
+          label: dayLabel(date, key, zone, todayKey, tomorrowKey, locale),
           games: [game],
         });
       }
     }
-    groups.sort((a, b) => a.key.localeCompare(b.key));
-    return groups;
+    return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
   });
 
   const nextUp = $derived(scheduledGames[0] ?? liveGames[0]);
@@ -242,12 +236,7 @@
             : undefined}
         />
       </div>
-      <MatchLink
-        eager
-        class="button next-up-cta"
-        href={`/games/${nextUp.id}`}
-        preview={matchPreview(nextUp)}
-      >
+      <MatchLink eager class="button next-up-cta" href={`/games/${nextUp.id}`}>
         {i18n.t("View Match & Place Bet")}
         <ChevronRight aria-hidden="true" size={20} />
       </MatchLink>
@@ -315,7 +304,6 @@
           <MatchLink
             class="game-row game-row-live"
             href={`/games/${game.id}`}
-            preview={matchPreview(game)}
             visiblePrefetch={viewportPrefetchGames.includes(game)}
           >
             <div class="game-time">{i18n.t("LIVE")}</div>
@@ -358,7 +346,6 @@
                   game.id === nextUp?.id && "game-row-next",
                 )}
                 href={`/games/${game.id}`}
-                preview={matchPreview(game)}
                 visiblePrefetch={viewportPrefetchGames.includes(game)}
               >
                 <div class="game-time">

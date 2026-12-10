@@ -4,7 +4,7 @@
   import NavigationLink from "./fast-link/navigation-link.svelte";
   import { useTranslation } from "./language.svelte";
   import LocalDateTime from "./local-date-time.svelte";
-  import { wagerSelectionLabel } from "#lib/shared/markets";
+  import { wagerSelectionLabel } from "#lib/shared/market-labels";
   import { outcomeTone, settlementLabel } from "#lib/shared/wager-copy";
   import type { SlipWager } from "#lib/shared/wager-view";
   import Button from "./ui/button.svelte";
