@@ -522,13 +522,10 @@ async function runLocalBench() {
     };
   };
 
-  const { checkDatabaseConnection } = await import(
+  const { getDatabase, runBatch } = await import(
     pathToFileURL(resolve(root, "src/lib/server/db/client.ts")).href
   );
-  const { getProviderHealthDefinitions } = await import(
-    pathToFileURL(resolve(root, "src/lib/server/providers/registry.ts")).href
-  );
-  const { getProviderHealthState, getLastAiGenerationAt } = await import(
+  const { readHealthSnapshot } = await import(
     pathToFileURL(resolve(root, "src/lib/server/data/sports-repository.ts"))
       .href
   );
@@ -541,33 +538,32 @@ async function runLocalBench() {
   const { settleWagers } = await import(
     pathToFileURL(resolve(root, "src/lib/server/data/settlement.ts")).href
   );
-  const { getCreditSummary, loadAccountChipMetrics } = await import(
+  const { creditSummaryQuery, loadAccountChipMetrics } = await import(
     pathToFileURL(resolve(root, "src/lib/server/data/credits.ts")).href
   );
   const {
-    countOpenWagers,
-    getRecordSlices,
-    listGroupMatchActivity,
-    listGroupWagersForGame,
-    listWagerHistory,
-    listWagersForGame,
+    groupMatchActivityQuery,
+    groupWagersForGameQuery,
+    openWagerCountQuery,
     readGameForWager,
+    recordSlicesQuery,
+    wagerHistoryQuery,
+    wagersForGameQuery,
   } = await import(
     pathToFileURL(resolve(root, "src/lib/server/data/wagers-repository.ts"))
       .href
   );
   const {
-    getGroupBySlug,
-    getGroupLeaderboard,
-    isGroupMember,
-    listGroupMembers,
-    listGroupsForUser,
-    listPendingInvites,
+    getGroupForMember,
+    groupLeaderboardQuery,
+    groupMembersQuery,
+    groupsForUserQuery,
+    pendingInvitesQuery,
   } = await import(
     pathToFileURL(resolve(root, "src/lib/server/data/groups-repository.ts"))
       .href
   );
-  const { listCommentThreads } = await import(
+  const { eligibleCommentGroupsQuery, listCommentThreads } = await import(
     pathToFileURL(resolve(root, "src/lib/server/data/game-comments.ts")).href
   );
 
@@ -575,14 +571,12 @@ async function runLocalBench() {
 
   results.push(
     await measure("GET /api/health (DB part)", async () => {
-      await checkDatabaseConnection();
-      const defs = getProviderHealthDefinitions();
-      await Promise.all(
-        Object.values(defs).map((d: { provider: string }) =>
-          getProviderHealthState(d.provider),
-        ),
-      );
-      await getLastAiGenerationAt();
+      await readHealthSnapshot([
+        "football-data",
+        "mlb-stats",
+        "baseball-savant",
+        "fixture-context",
+      ]);
     }),
   );
 
@@ -601,13 +595,18 @@ async function runLocalBench() {
   results.push(
     await measure("Signed-in /you (layout + page)", async () => {
       await loadAccountChipMetrics(userId);
-      await Promise.all([
-        getCreditSummary(userId),
-        countOpenWagers(userId),
-        listWagerHistory(userId, { outcome: "open", limit: 5, offset: 0 }),
-        listWagerHistory(userId, { outcome: "settled", limit: 3, offset: 0 }),
-        getRecordSlices(userId),
-        listWagerHistory(userId, { limit: 20, offset: 0 }),
+      const db = getDatabase();
+      await runBatch([
+        creditSummaryQuery(db, userId),
+        openWagerCountQuery(db, userId),
+        wagerHistoryQuery(db, userId, { outcome: "open", limit: 5, offset: 0 }),
+        wagerHistoryQuery(db, userId, {
+          outcome: "settled",
+          limit: 3,
+          offset: 0,
+        }),
+        recordSlicesQuery(db, userId),
+        wagerHistoryQuery(db, userId, { limit: 20, offset: 0 }),
       ]);
     }),
   );
@@ -615,43 +614,41 @@ async function runLocalBench() {
   results.push(
     await measure("Signed-in /games/[id] (layout+wagering+disc)", async () => {
       await loadAccountChipMetrics(userId);
-      await Promise.all([
-        (async () => {
-          const game = await readGameForWager(routeId);
-          if (!game) return;
-          await Promise.all([
-            getCreditSummary(userId),
-            listWagersForGame(userId, game.canonicalId),
-            listGroupsForUser(userId),
-            getRecordSlices(userId),
-            listGroupWagersForGame(userId, game.canonicalId),
-          ]);
-        })(),
-        (async () => {
-          const memberships = await listGroupsForUser(userId);
-          if (!memberships.length) return;
-          const game = await readGameForWager(routeId);
-          if (!game) return;
-          await Promise.all([
-            listCommentThreads(userId, game.canonicalId),
-            listWagersForGame(userId, game.canonicalId),
-          ]);
-        })(),
-      ]);
+      const game = await readGameForWager(routeId);
+      if (!game) return;
+      const db = getDatabase();
+      const [, , , , , eligibleGroups] = (await runBatch([
+        creditSummaryQuery(db, userId),
+        wagersForGameQuery(db, userId, game.canonicalId),
+        groupsForUserQuery(db, userId),
+        recordSlicesQuery(db, userId),
+        groupWagersForGameQuery(db, userId, game.canonicalId),
+        eligibleCommentGroupsQuery(db, userId, game.canonicalId),
+      ])) as [
+        unknown,
+        unknown,
+        unknown,
+        unknown,
+        unknown,
+        { groupId: string | null; groupName: string }[],
+      ];
+      if (eligibleGroups.length > 0) {
+        await listCommentThreads(userId, game.canonicalId, eligibleGroups);
+      }
     }),
   );
 
   results.push(
     await measure("Signed-in /groups/[slug] (layout+page)", async () => {
       await loadAccountChipMetrics(userId);
-      const group = await getGroupBySlug("group-0");
+      const group = await getGroupForMember("group-0", userId);
       if (!group) return;
-      await isGroupMember(group.id, userId);
-      await Promise.all([
-        listGroupMembers(group.id),
-        getGroupLeaderboard(group.id),
-        listGroupMatchActivity(group.id, 20),
-        listPendingInvites(group.id),
+      const db = getDatabase();
+      await runBatch([
+        groupMembersQuery(db, group.id),
+        groupLeaderboardQuery(db, group.id),
+        groupMatchActivityQuery(db, group.id, 20),
+        pendingInvitesQuery(db, group.id),
       ]);
     }),
   );

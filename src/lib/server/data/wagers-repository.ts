@@ -122,7 +122,7 @@ type JoinedWagerRow = {
   wager: typeof wagers.$inferSelect;
   outcome: WagerOutcome | null;
   returned: number | null;
-  settledAt: Date | null;
+  settledAt: Date | number | null;
   summary: GameSummary | null;
 };
 
@@ -131,11 +131,14 @@ const settlementJoin = and(
   eq(creditEntries.kind, "return"),
 );
 
+// Alias `settled_at` so D1 `batch()` object rows never collide with `wagers.created_at`.
 const joinedWagerFields = {
   wager: wagers,
   outcome: creditEntries.outcome,
   returned: creditEntries.amount,
-  settledAt: creditEntries.createdAt,
+  settledAt: sql<Date | number | null>`${creditEntries.createdAt}`.as(
+    "settled_at",
+  ),
   summary: games.summary,
 };
 
@@ -265,8 +268,8 @@ export function groupWagersForGameQuery(
   return db
     .select({
       ...joinedWagerFields,
-      userName: user.name,
-      groupName: groups.name,
+      userName: sql<string | null>`${user.name}`.as("user_name"),
+      groupName: sql<string>`${groups.name}`.as("group_name"),
     })
     .from(wagers)
     .innerJoin(
