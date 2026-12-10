@@ -15,10 +15,7 @@
 
 <div class="group-list">
   {#each groups as group (group.id)}
-    <NavigationLink
-      class="group-card"
-      href="/groups/{group.slug}"
-    >
+    <NavigationLink class="group-card" href="/groups/{group.slug}">
       <span class="group-card-icon">
         <UsersRound aria-hidden="true" />
       </span>
