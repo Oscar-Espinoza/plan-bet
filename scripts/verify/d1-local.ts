@@ -90,3 +90,18 @@ export function signSession(token: string, secret: string): string {
   const signature = createHmac("sha256", secret).update(token).digest("base64");
   return encodeURIComponent(`${token}.${signature}`);
 }
+
+export function ledgerViolations(): Record<string, unknown>[] {
+  const sql = readFileSync(
+    resolve(root, "scripts/verify/ledger-invariants.sql"),
+    "utf8",
+  );
+  const violations: Record<string, unknown>[] = [];
+  for (const statement of sql
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean)) {
+    violations.push(...d1(statement));
+  }
+  return violations;
+}

@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 import {
   argBase as readArgBase,
   d1,
+  ledgerViolations,
   readDevVar,
   root,
   signSession,
@@ -790,41 +791,6 @@ async function batchPredicates(userId, outsiderGroupId, openRoute) {
   } finally {
     await dispose();
   }
-}
-
-function ledgerViolations() {
-  const file = resolve(root, "scripts/verify/ledger-invariants.sql");
-  let stdout = "";
-  try {
-    stdout = execFileSync(
-      "pnpm",
-      [
-        "exec",
-        "wrangler",
-        "d1",
-        "execute",
-        "DB",
-        "--local",
-        "--env",
-        "preview",
-        "--json",
-        "--file",
-        file,
-      ],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-  } catch (error) {
-    const stderr = error.stderr?.toString() ?? "";
-    const out = error.stdout?.toString() ?? "";
-    throw new Error(`Ledger query failed\n${stderr}\n${out}`.slice(0, 2000));
-  }
-  const start = stdout.indexOf("[");
-  const end = stdout.lastIndexOf("]");
-  if (start === -1 || end === -1) {
-    throw new Error(`D1 output was not JSON: ${stdout.slice(0, 500)}`);
-  }
-  const parsed = JSON.parse(stdout.slice(start, end + 1));
-  return parsed.flatMap((entry) => entry.results ?? []);
 }
 
 function finish(scenarioAttempted) {

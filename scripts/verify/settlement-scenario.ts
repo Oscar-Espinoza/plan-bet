@@ -4,9 +4,8 @@
  *   tsx scripts/verify/settlement-scenario.ts
  */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { d1, root, sqlString } from "./d1-local.ts";
+import { d1, ledgerViolations, root, sqlString } from "./d1-local.ts";
 
 async function loadSettle() {
   const { register } = await import("node:module");
@@ -30,19 +29,10 @@ async function loadSettle() {
 }
 
 function ledgerInvariants() {
-  const sql = readFileSync(
-    resolve(root, "scripts/verify/ledger-invariants.sql"),
-    "utf8",
-  );
-  for (const statement of sql
-    .split(";")
-    .map((part) => part.trim())
-    .filter(Boolean)) {
-    const rows = d1(statement);
-    if (rows.length > 0) {
-      console.error("LEDGER VIOLATIONS", rows);
-      process.exit(1);
-    }
+  const rows = ledgerViolations();
+  if (rows.length > 0) {
+    console.error("LEDGER VIOLATIONS", rows);
+    process.exit(1);
   }
   console.log("LEDGER INVARIANTS OK");
 }
