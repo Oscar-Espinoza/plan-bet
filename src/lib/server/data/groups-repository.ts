@@ -117,8 +117,23 @@ export async function listNotifiableMembers(
   groupId: string,
   excludeUserId?: string,
 ): Promise<NotifiableMember[]> {
+  const byGroup = await listNotifiableMembersForGroups(
+    [groupId],
+    excludeUserId,
+  );
+  return byGroup.get(groupId) ?? [];
+}
+
+/** Batch variant for settlement notifications across multiple groups. */
+export async function listNotifiableMembersForGroups(
+  groupIds: string[],
+  excludeUserId?: string,
+): Promise<Map<string, NotifiableMember[]>> {
+  const byGroup = new Map<string, NotifiableMember[]>();
+  if (groupIds.length === 0) return byGroup;
   const rows = await getDatabase()
     .select({
+      groupId: groupMembers.groupId,
       userId: groupMembers.userId,
       name: user.name,
       email: user.email,
@@ -127,15 +142,22 @@ export async function listNotifiableMembers(
     .innerJoin(user, eq(user.id, groupMembers.userId))
     .where(
       and(
-        eq(groupMembers.groupId, groupId),
+        inArray(groupMembers.groupId, groupIds),
         eq(groupMembers.notifyOnActivity, true),
       ),
     );
-  return rows.flatMap((row) =>
-    row.email && row.userId !== excludeUserId
-      ? [{ userId: row.userId, name: row.name, email: row.email }]
-      : [],
-  );
+  for (const row of rows) {
+    if (!row.email || row.userId === excludeUserId) continue;
+    const entry: NotifiableMember = {
+      userId: row.userId,
+      name: row.name,
+      email: row.email,
+    };
+    const list = byGroup.get(row.groupId);
+    if (list) list.push(entry);
+    else byGroup.set(row.groupId, [entry]);
+  }
+  return byGroup;
 }
 
 export async function setNotifyOnActivity(input: {

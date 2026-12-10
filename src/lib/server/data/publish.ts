@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { applyScheduleMode, applySnapshotMode } from "../domain/cache-policy";
 import {
+  evidenceFactSchema,
   gameScheduleSchema,
   gameSnapshotSchema,
   type GameSchedule,
@@ -9,10 +10,14 @@ import {
   type TeamSlug,
 } from "../domain/contracts";
 import { generateGames, teams } from "../domain/seed";
-import { getDatabase, isDatabaseConfigured } from "../db/client";
-import { gameSnapshots, games, teams as teamsTable } from "../db/schema";
+import { getDatabase, isDatabaseConfigured, runBatch } from "../db/client";
+import {
+  fixtureContext,
+  gameSnapshots,
+  games,
+  teams as teamsTable,
+} from "../db/schema";
 import { logEvent } from "../logger";
-import { readFixtureContext } from "./fixture-context-repository";
 import { withContextFacts } from "./fixture-facts";
 
 export type BoardReadModel = Record<
@@ -78,62 +83,69 @@ export function gameReadModelKey(routeId: string) {
   return `game:v1:${routeId}`;
 }
 
-async function buildBoardPayload(): Promise<BoardReadModel | undefined> {
+async function loadPublishModels(now: Date): Promise<{
+  board?: BoardReadModel;
+  routes: Record<string, string>;
+  gamePayloads: Array<[string, GameReadModel]>;
+}> {
   const database = getDatabase();
+  const [teamRows, snapshotRows] = (await runBatch([
+    database
+      .select({ slug: teamsTable.slug, schedule: teamsTable.schedule })
+      .from(teamsTable),
+    database
+      .select({
+        routeId: gameSnapshots.routeId,
+        snapshot: gameSnapshots.snapshot,
+        expiresAt: gameSnapshots.expiresAt,
+        canonicalId: games.canonicalId,
+        facts: fixtureContext.facts,
+      })
+      .from(gameSnapshots)
+      .innerJoin(games, eq(games.id, gameSnapshots.gameId))
+      .leftJoin(
+        fixtureContext,
+        eq(fixtureContext.gameId, gameSnapshots.gameId),
+      ),
+  ])) as [
+    Array<{ slug: string; schedule: GameSchedule | null }>,
+    Array<{
+      routeId: string;
+      snapshot: GameSnapshot;
+      expiresAt: Date;
+      canonicalId: string;
+      facts: unknown;
+    }>,
+  ];
+
+  const configuredSlugs = new Set<string>(teams.map((team) => team.slug));
   const board = {} as BoardReadModel;
-  for (const team of teams) {
-    const [row] = await database
-      .select({ schedule: teamsTable.schedule })
-      .from(teamsTable)
-      .where(eq(teamsTable.slug, team.slug))
-      .limit(1);
-    if (!row?.schedule) continue;
+  for (const row of teamRows) {
+    if (!row.schedule || !configuredSlugs.has(row.slug)) continue;
     const schedule = gameScheduleSchema.parse(row.schedule);
-    board[team.slug] = {
+    board[row.slug as TeamSlug] = {
       team: schedule.team,
       games: schedule.games.slice(0, 1),
       context: schedule.context,
       freshness: schedule.freshness,
     };
   }
-  return Object.keys(board).length > 0 ? board : undefined;
-}
-
-async function buildRoutesPayload(now: Date) {
-  const database = getDatabase();
-  const rows = await database
-    .select({
-      routeId: gameSnapshots.routeId,
-      canonicalId: games.canonicalId,
-    })
-    .from(gameSnapshots)
-    .innerJoin(games, eq(games.id, gameSnapshots.gameId));
-  const routes: Record<string, string> = Object.fromEntries(
-    rows.map((row) => [row.routeId, row.canonicalId]),
-  );
-  for (const team of teams) {
-    for (const game of generateGames(team.slug, now)) {
-      routes[game.id] = game.id;
-    }
+  if (Object.keys(board).length === 0) {
+    return { routes: {}, gamePayloads: [] };
   }
-  return routes;
-}
 
-async function buildGamePayloads() {
-  const database = getDatabase();
-  const rows = await database
-    .select({
-      routeId: gameSnapshots.routeId,
-      snapshot: gameSnapshots.snapshot,
-      expiresAt: gameSnapshots.expiresAt,
-    })
-    .from(gameSnapshots);
-  const payloads: Array<[string, GameReadModel]> = [];
-  for (const row of rows) {
+  const routes: Record<string, string> = {};
+  const gamePayloads: Array<[string, GameReadModel]> = [];
+  for (const row of snapshotRows) {
+    routes[row.routeId] = row.canonicalId;
     let snapshot = gameSnapshotSchema.parse(row.snapshot);
-    const stored = await readFixtureContext(row.routeId).catch(() => undefined);
-    if (stored) snapshot = withContextFacts(snapshot, stored.facts);
-    payloads.push([
+    if (row.facts != null) {
+      const parsedFacts = evidenceFactSchema.array().safeParse(row.facts);
+      if (parsedFacts.success) {
+        snapshot = withContextFacts(snapshot, parsedFacts.data);
+      }
+    }
+    gamePayloads.push([
       gameReadModelKey(row.routeId),
       {
         snapshot,
@@ -141,7 +153,12 @@ async function buildGamePayloads() {
       },
     ]);
   }
-  return payloads;
+  for (const team of teams) {
+    for (const game of generateGames(team.slug, now)) {
+      routes[game.id] = game.id;
+    }
+  }
+  return { board, routes, gamePayloads };
 }
 
 /**
@@ -153,10 +170,8 @@ export async function publishReadModels(now = new Date()) {
   const kv = env.PUBLIC;
   if (!isDatabaseConfigured() || !kv) return;
   try {
-    const board = await buildBoardPayload();
+    const { board, routes, gamePayloads } = await loadPublishModels(now);
     if (!board) return;
-    const routes = await buildRoutesPayload(now);
-    const gamePayloads = await buildGamePayloads();
     const [manifestRaw, versionRaw] = await Promise.all([
       kv.get(HASHES_KEY, "json"),
       kv.get(VERSION_KEY),
@@ -194,9 +209,11 @@ export async function publishReadModels(now = new Date()) {
     let version = current;
     if (written > 0) {
       version = String((Number(current) || 0) + 1);
-      await kv.put(VERSION_KEY, version);
-      await kv.put(PUBLISH_LAST_AT_KEY, now.toISOString());
-      await kv.put(HASHES_KEY, stableStringify(nextManifest));
+      await Promise.all([
+        kv.put(VERSION_KEY, version),
+        kv.put(PUBLISH_LAST_AT_KEY, now.toISOString()),
+        kv.put(HASHES_KEY, stableStringify(nextManifest)),
+      ]);
     }
     logEvent("info", "publish_read_models", {
       games: gamePayloads.length,

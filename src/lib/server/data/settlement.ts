@@ -121,31 +121,42 @@ export type SettlementRunResult =
   | ({ ok: true; runId: string } & SettlementCounts)
   | { ok: false; reason: "locked" };
 
-async function insertReturnCredit(input: {
+const INSERT_RETURN_SQL = `INSERT INTO credit_entries (id, user_id, kind, amount, reason, wager_id, outcome, settlement_run_id, created_at)
+     VALUES (?1, ?2, 'return', ?3, 'wager settled', ?4, ?5, ?6, ?7)
+     ON CONFLICT (wager_id) WHERE kind = 'return' DO NOTHING`;
+const RETURN_BATCH_SIZE = 50;
+
+type PendingReturn = {
   userId: string;
   amount: number;
   wagerId: string;
   outcome: Grade;
   settlementRunId: string;
-}): Promise<boolean> {
-  const id = crypto.randomUUID();
-  const createdAt = Date.now();
-  const result = await env
-    .DB!.prepare(
-      `INSERT INTO credit_entries (id, user_id, kind, amount, reason, wager_id, outcome, settlement_run_id, created_at)
-     VALUES (?1, ?2, 'return', ?3, 'wager settled', ?4, ?5, ?6, ?7)
-     ON CONFLICT (wager_id) WHERE kind = 'return' DO NOTHING`,
-    )
+  groupId: string | null;
+  matchup: string;
+  selectionLabel: string;
+};
+
+function bindReturnStatement(
+  db: NonNullable<typeof env.DB>,
+  input: PendingReturn,
+  createdAt: number,
+) {
+  return db
+    .prepare(INSERT_RETURN_SQL)
     .bind(
-      id,
+      crypto.randomUUID(),
       input.userId,
       input.amount,
       input.wagerId,
       input.outcome,
       input.settlementRunId,
       createdAt,
-    )
-    .run();
+    );
+}
+
+async function insertReturnCredit(input: PendingReturn): Promise<boolean> {
+  const result = await bindReturnStatement(env.DB!, input, Date.now()).run();
   return result.meta.changes === 1;
 }
 
@@ -228,6 +239,26 @@ export async function settleWagers(input: {
         .orderBy(asc(wagers.scheduledAt), asc(wagers.id))
         .limit(limit);
 
+      const recordReturnResult = (item: PendingReturn, inserted: boolean) => {
+        if (inserted) {
+          counts.settled += 1;
+          counts.byOutcome[item.outcome] += 1;
+          if (item.groupId) {
+            notifiable.push({
+              groupId: item.groupId,
+              userId: item.userId,
+              matchup: item.matchup,
+              selectionLabel: item.selectionLabel,
+              outcome: item.outcome,
+              returned: item.amount,
+            });
+          }
+        } else {
+          counts.skipped += 1;
+        }
+      };
+
+      const pendingReturns: PendingReturn[] = [];
       for (const candidate of candidates) {
         try {
           const parsed = gameSummarySchema.safeParse(candidate.summary);
@@ -259,32 +290,40 @@ export async function settleWagers(input: {
           );
           const amount = gradeCredits(grade, candidate);
 
-          const inserted = await insertReturnCredit({
+          pendingReturns.push({
             userId: candidate.userId,
             amount,
             wagerId: candidate.id,
             outcome: grade,
             settlementRunId: lease.id,
+            groupId: candidate.groupId,
+            matchup: candidate.matchup,
+            selectionLabel: candidate.selectionLabel,
           });
-
-          if (inserted) {
-            counts.settled += 1;
-            counts.byOutcome[grade] += 1;
-            if (candidate.groupId) {
-              notifiable.push({
-                groupId: candidate.groupId,
-                userId: candidate.userId,
-                matchup: candidate.matchup,
-                selectionLabel: candidate.selectionLabel,
-                outcome: grade,
-                returned: amount,
-              });
-            }
-          } else {
-            counts.skipped += 1;
-          }
         } catch {
           fail("settle_error");
+        }
+      }
+
+      for (let i = 0; i < pendingReturns.length; i += RETURN_BATCH_SIZE) {
+        const chunk = pendingReturns.slice(i, i + RETURN_BATCH_SIZE);
+        const createdAt = Date.now();
+        try {
+          const results = await env.DB!.batch(
+            chunk.map((item) => bindReturnStatement(env.DB!, item, createdAt)),
+          );
+          for (let j = 0; j < chunk.length; j += 1) {
+            recordReturnResult(chunk[j]!, results[j]?.meta?.changes === 1);
+          }
+        } catch {
+          // One failing wager must never roll back the rest of the chunk.
+          for (const item of chunk) {
+            try {
+              recordReturnResult(item, await insertReturnCredit(item));
+            } catch {
+              fail("settle_error");
+            }
+          }
         }
       }
 

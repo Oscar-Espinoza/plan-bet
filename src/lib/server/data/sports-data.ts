@@ -14,13 +14,11 @@ import { logEvent } from "../logger";
 import type { CachedTeamMetadata } from "../providers/contracts";
 import { providerErrorCode } from "../providers/provider-error";
 import { getSportsProvider } from "../providers/registry";
-import { readFixtureContext } from "./fixture-context-repository";
-import { withContextFacts } from "./fixture-facts";
 import { readBoardFromKv, readGameFromKv } from "./publish";
 import {
   acquireRefreshLease,
   completeRefreshLease,
-  getStoredTeamMetadata,
+  getStoredTeamMetadataBatch,
   persistSportsTeamData,
   readStoredSchedule,
   readStoredSnapshot,
@@ -86,11 +84,11 @@ async function cachedMetadata(
   now: Date,
 ): Promise<Partial<Record<TeamSlug, CachedTeamMetadata>>> {
   const provider = getSportsProvider(sport);
+  const rows = await getStoredTeamMetadataBatch(provider.teamSlugs);
   const cached: Partial<Record<TeamSlug, CachedTeamMetadata>> = {};
-  for (const slug of provider.teamSlugs) {
-    const row = await getStoredTeamMetadata(slug);
-    if (row && row.provider === provider.provider && row.expiresAt > now) {
-      cached[slug] = {
+  for (const row of rows) {
+    if (row.provider === provider.provider && row.expiresAt > now) {
+      cached[row.slug as TeamSlug] = {
         team: row.canonical,
         providerExternalId: row.externalId,
         sourceObservedAt: row.sourceObservedAt,
@@ -410,15 +408,11 @@ export async function getGameDetail(
     return { snapshot: fromKv };
   }
 
-  let snapshot = await storedSnapshot(gameId, now);
+  const snapshot = await storedSnapshot(gameId, now);
   if (snapshot?.freshness.mode === "stale") {
     scheduleRefresh(snapshot.game.sport, requestId);
   }
   if (!snapshot) return undefined;
-  if (isDatabaseConfigured()) {
-    const stored = await readFixtureContext(gameId).catch(() => undefined);
-    if (stored) snapshot = withContextFacts(snapshot, stored.facts);
-  }
   gameMemo.set(gameId, { at: Date.now(), snapshot });
   return { snapshot };
 }

@@ -136,8 +136,7 @@ const SOURCE_SLUGS = [
 
 type ContextSource = (typeof SOURCE_SLUGS)[number][0];
 
-function slugRank(canonicalGameId: string, fact: EvidenceFact) {
-  const prefix = `${canonicalGameId}-ctx-`.replace(/[^a-zA-Z0-9_-]/g, "-");
+function slugRank(prefix: string, fact: EvidenceFact) {
   const slug = fact.id.startsWith(prefix) ? fact.id.slice(prefix.length) : "";
   return SOURCE_SLUGS.findIndex(([, start]) => slug.startsWith(start));
 }
@@ -155,12 +154,22 @@ export function mergeFacts(input: {
   fresh: EvidenceFact[];
   refreshed: Record<ContextSource, boolean>;
 }): EvidenceFact[] {
-  const rank = (fact: EvidenceFact) => slugRank(input.canonicalGameId, fact);
-  const kept = input.stored.filter((fact) => {
-    const source = SOURCE_SLUGS[rank(fact)]?.[0];
-    return source !== undefined && !input.refreshed[source];
-  });
-  return [...input.fresh, ...kept].sort((a, b) => rank(a) - rank(b));
+  const prefix = `${input.canonicalGameId}-ctx-`.replace(
+    /[^a-zA-Z0-9_-]/g,
+    "-",
+  );
+  const ranked: { fact: EvidenceFact; rank: number }[] = input.fresh.map(
+    (fact) => ({ fact, rank: slugRank(prefix, fact) }),
+  );
+  for (const fact of input.stored) {
+    const rank = slugRank(prefix, fact);
+    const source = SOURCE_SLUGS[rank]?.[0];
+    if (source !== undefined && !input.refreshed[source]) {
+      ranked.push({ fact, rank });
+    }
+  }
+  ranked.sort((a, b) => a.rank - b.rank);
+  return ranked.map((entry) => entry.fact);
 }
 
 /** Undefined means that pull failed, which is not the same as an empty one. */
@@ -315,6 +324,24 @@ export async function enrichDueFixtures(input: {
     const apiSports =
       soccer && isApiSportsConfigured() ? new ApiSportsClient() : undefined;
 
+    const soccerMatchesByTeam = new Map<string, ApiFootballMatch[]>();
+    for (const match of soccer?.matches ?? []) {
+      const homeList = soccerMatchesByTeam.get(match.homeTeamId);
+      if (homeList) homeList.push(match);
+      else soccerMatchesByTeam.set(match.homeTeamId, [match]);
+      if (match.awayTeamId !== match.homeTeamId) {
+        const awayList = soccerMatchesByTeam.get(match.awayTeamId);
+        if (awayList) awayList.push(match);
+        else soccerMatchesByTeam.set(match.awayTeamId, [match]);
+      }
+    }
+    const soccerPredictionByMatch = new Map<string, ApiFootballPrediction>();
+    for (const prediction of soccer?.predictions ?? []) {
+      if (!soccerPredictionByMatch.has(prediction.matchId)) {
+        soccerPredictionByMatch.set(prediction.matchId, prediction);
+      }
+    }
+
     for (const game of due) {
       try {
         const summary = gameSummarySchema.parse(game.summary);
@@ -374,7 +401,6 @@ export async function enrichDueFixtures(input: {
             ),
             now,
           });
-          await publishReadModels(now);
           counts.built += 1;
           continue;
         }
@@ -386,13 +412,7 @@ export async function enrichDueFixtures(input: {
 
         const teamId = APIFOOTBALL_TEAM_IDS[summary.teamSlug];
         const matched = teamId
-          ? matchFixture(
-              summary,
-              (soccer.matches ?? []).filter(
-                (match) =>
-                  match.homeTeamId === teamId || match.awayTeamId === teamId,
-              ),
-            )
+          ? matchFixture(summary, soccerMatchesByTeam.get(teamId) ?? [])
           : undefined;
 
         // Vendor names where the fixture resolved, so form, head-to-head and
@@ -433,9 +453,7 @@ export async function enrichDueFixtures(input: {
           observedAt,
           injuries,
           prediction: matched
-            ? soccer.predictions?.find(
-                (prediction) => prediction.matchId === matched.id,
-              )
+            ? soccerPredictionByMatch.get(matched.id)
             : undefined,
           meetings: headToHead?.meetings,
           homeForm: headToHead?.homeForm,
@@ -461,12 +479,14 @@ export async function enrichDueFixtures(input: {
           summary: buildSummary(bundle, facts),
           now,
         });
-        await publishReadModels(now);
         counts.built += 1;
       } catch {
         // One fixture's failure must never stop the rest of the run.
         counts.failed += 1;
       }
+    }
+    if (counts.built > 0) {
+      await publishReadModels(now);
     }
   } catch (error) {
     runError = error;

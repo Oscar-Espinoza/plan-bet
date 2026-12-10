@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { applyScheduleMode, applySnapshotMode } from "../domain/cache-policy";
 import {
+  evidenceFactSchema,
   gameScheduleSchema,
   gameSnapshotSchema,
   gameSummarySchema,
@@ -15,12 +16,14 @@ import { stableHash } from "../domain/stable-hash";
 import { getDatabase, runBatch } from "../db/client";
 import {
   buddyMessages,
+  fixtureContext,
   gameSnapshots,
   games,
   ingestionRuns,
   teamGames,
   teams,
 } from "../db/schema";
+import { withContextFacts } from "./fixture-facts";
 
 const LEASE_TIMEOUT_MS = 2 * 60 * 1000;
 const METADATA_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -60,13 +63,12 @@ function changedRows(result: unknown) {
   return typeof meta.changes === "number" ? meta.changes : 0;
 }
 
-export async function getStoredTeamMetadata(slug: TeamSlug) {
-  const [row] = await getDatabase()
+export async function getStoredTeamMetadataBatch(slugs: readonly TeamSlug[]) {
+  if (slugs.length === 0) return [];
+  return getDatabase()
     .select()
     .from(teams)
-    .where(eq(teams.slug, slug))
-    .limit(1);
-  return row;
+    .where(inArray(teams.slug, [...slugs]));
 }
 
 export async function readStoredSchedule(slug: TeamSlug, now = new Date()) {
@@ -81,12 +83,23 @@ export async function readStoredSchedule(slug: TeamSlug, now = new Date()) {
 
 export async function readStoredSnapshot(routeId: string, now = new Date()) {
   const [row] = await getDatabase()
-    .select({ snapshot: gameSnapshots.snapshot })
+    .select({
+      snapshot: gameSnapshots.snapshot,
+      facts: fixtureContext.facts,
+    })
     .from(gameSnapshots)
+    .leftJoin(fixtureContext, eq(fixtureContext.gameId, gameSnapshots.gameId))
     .where(eq(gameSnapshots.routeId, routeId))
     .limit(1);
   if (!row) return undefined;
-  return applySnapshotMode(gameSnapshotSchema.parse(row.snapshot), now);
+  let snapshot = applySnapshotMode(gameSnapshotSchema.parse(row.snapshot), now);
+  if (row.facts != null) {
+    const parsedFacts = evidenceFactSchema.array().safeParse(row.facts);
+    if (parsedFacts.success) {
+      snapshot = withContextFacts(snapshot, parsedFacts.data);
+    }
+  }
+  return snapshot;
 }
 
 export async function acquireRefreshLease(input: {
@@ -334,7 +347,7 @@ export async function applyGameUpdates(input: {
       ),
     );
   const stored = new Map(rows.map((row) => [row.canonicalId, row.summary]));
-  let updated = 0;
+  const statements: BatchItem<"sqlite">[] = [];
   for (const update of input.updates) {
     const current = stored.get(update.canonicalGameId);
     if (!current) continue;
@@ -346,19 +359,23 @@ export async function applyGameUpdates(input: {
       scheduledDate: update.scheduledDate,
       result: update.result,
     });
-    await database
-      .update(games)
-      .set({
-        summary,
-        scheduledAt: new Date(summary.scheduledAt),
-        fetchedAt: input.fetchedAt,
-        payloadHash: stableHash(summary),
-        updatedAt: input.fetchedAt,
-      })
-      .where(eq(games.canonicalId, update.canonicalGameId));
-    updated += 1;
+    statements.push(
+      database
+        .update(games)
+        .set({
+          summary,
+          scheduledAt: new Date(summary.scheduledAt),
+          fetchedAt: input.fetchedAt,
+          payloadHash: stableHash(summary),
+          updatedAt: input.fetchedAt,
+        })
+        .where(eq(games.canonicalId, update.canonicalGameId)),
+    );
   }
-  return updated;
+  for (let i = 0; i < statements.length; i += 50) {
+    await runBatch(statements.slice(i, i + 50));
+  }
+  return statements.length;
 }
 
 export async function getProviderHealthState(provider: string) {

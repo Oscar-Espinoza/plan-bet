@@ -1,7 +1,11 @@
 import type { WagerOutcome } from "../domain/contracts";
 import { appBaseUrl, sendEmail } from "../email";
 import { logEvent } from "../logger";
-import { listGroupsByIds, listNotifiableMembers } from "./groups-repository";
+import {
+  listGroupsByIds,
+  listNotifiableMembers,
+  listNotifiableMembersForGroups,
+} from "./groups-repository";
 
 /**
  * Best-effort. An unconfigured or failing mail provider must not fail the
@@ -73,19 +77,27 @@ export async function notifyGroupSettlements(
 ): Promise<void> {
   if (settled.length === 0) return;
   try {
-    const groupIds = [...new Set(settled.map((wager) => wager.groupId))];
-    const groupsById = await listGroupsByIds(groupIds);
+    const rowsByGroup = new Map<string, SettledGroupWager[]>();
+    for (const wager of settled) {
+      const list = rowsByGroup.get(wager.groupId);
+      if (list) list.push(wager);
+      else rowsByGroup.set(wager.groupId, [wager]);
+    }
+    const groupIds = [...rowsByGroup.keys()];
+    const [groupsById, membersByGroup] = await Promise.all([
+      listGroupsByIds(groupIds),
+      listNotifiableMembersForGroups(groupIds),
+    ]);
     const baseUrl = appBaseUrl();
 
-    for (const groupId of groupIds) {
+    for (const [groupId, rows] of rowsByGroup) {
       const group = groupsById.get(groupId);
       if (!group) continue;
-      const members = await listNotifiableMembers(groupId);
+      const members = membersByGroup.get(groupId) ?? [];
       if (members.length === 0) continue;
       const nameByUserId = new Map(
         members.map((member) => [member.userId, member.name]),
       );
-      const rows = settled.filter((wager) => wager.groupId === groupId);
 
       await Promise.all(
         members.map((member) =>
