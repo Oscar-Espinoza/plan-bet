@@ -6,21 +6,17 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { d1, ledgerViolations, root, sqlString } from "./d1-local.ts";
+import { localPlatformProxy } from "./local-db-guard.ts";
 
 async function loadSettle() {
   const { register } = await import("node:module");
   const { pathToFileURL } = await import("node:url");
-  const { getPlatformProxy } = await import("wrangler");
   await register(
     pathToFileURL(resolve(root, "scripts/verify/cloudflare-workers-hook.mjs"))
       .href,
     { parentURL: import.meta.url },
   );
-  const proxy = await getPlatformProxy({
-    configPath: resolve(root, "wrangler.jsonc"),
-    environment: "preview",
-    remoteBindings: false,
-  });
+  const proxy = await localPlatformProxy();
   globalThis.__MP_CF_ENV = proxy.env;
   const loaded = await import(
     pathToFileURL(resolve(root, "src/lib/server/data/settlement.ts")).href

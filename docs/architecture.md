@@ -118,7 +118,7 @@ Placement (`src/data/wagers.ts`) re-reads the game and the house price server-si
 
 ## Deployment order
 
-1. Apply migrations to production (`pnpm db:migrate`). **Before** deploying, never after.
+1. Apply migrations to production (`pnpm exec wrangler d1 migrations apply DB --remote`). **Before** deploying, never after. Count the rows a new constraint would reject first; it must be zero.
 2. Deploy a preview.
 3. Smoke the preview by hand: the board, a game page, placing a bet, `/you`.
 4. Confirm `/api/health` reports `database.schema: "current"` — meaning every expected table exists **and** `drizzle.__drizzle_migrations` has applied the latest migration in the build's `drizzle/meta/_journal.json` (`pendingMigrations: 0`). `unknown` means the database or the migration table couldn't be read.

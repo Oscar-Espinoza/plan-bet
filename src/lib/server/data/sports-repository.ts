@@ -149,6 +149,13 @@ export async function acquireRefreshLease(input: {
   return { id, startedAt: now };
 }
 
+/**
+ * Compare-and-set: only a lease still running can complete. One that
+ * outlived LEASE_TIMEOUT_MS was already marked failed (lease_expired) by
+ * the next acquirer and stays that way; this then changes no row and
+ * returns false. The ingestion_runs_status_final trigger refuses the
+ * overwrite at the database too.
+ */
 export async function completeRefreshLease(input: {
   id: string;
   startedAt: Date;
@@ -156,9 +163,9 @@ export async function completeRefreshLease(input: {
   cacheResult?: "refreshed" | "stale" | "demo";
   errorCode?: string;
   errorMessage?: string;
-}) {
+}): Promise<boolean> {
   const completedAt = new Date();
-  await getDatabase()
+  const result = await getDatabase()
     .update(ingestionRuns)
     .set({
       status: input.status,
@@ -171,7 +178,10 @@ export async function completeRefreshLease(input: {
         completedAt.getTime() - input.startedAt.getTime(),
       ),
     })
-    .where(eq(ingestionRuns.id, input.id));
+    .where(
+      and(eq(ingestionRuns.id, input.id), eq(ingestionRuns.status, "running")),
+    );
+  return changedRows(result) === 1;
 }
 
 export async function recordProviderDiagnostic(input: {

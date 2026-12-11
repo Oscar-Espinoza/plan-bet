@@ -202,6 +202,7 @@ export const gameSnapshots = sqliteTable(
     uniqueIndex("game_snapshots_route_id_unique").on(table.routeId),
     uniqueIndex("game_snapshots_game_team_uidx").on(table.gameId, table.teamId),
     index("game_snapshots_expiry_idx").on(table.expiresAt),
+    index("game_snapshots_team_idx").on(table.teamId),
   ],
 );
 
@@ -368,6 +369,7 @@ export const buddyMessages = sqliteTable(
       table.createdAt,
     ),
     index("buddy_messages_created_at_idx").on(table.createdAt),
+    index("buddy_messages_user_idx").on(table.userId),
     index("buddy_messages_session_day_idx")
       .on(table.sessionHash, table.createdAt)
       .where(sql`${table.role} = 'user'`),
@@ -393,6 +395,7 @@ export const buddyNotes = sqliteTable(
       table.sessionHash,
       table.createdAt,
     ),
+    index("buddy_notes_user_idx").on(table.userId),
   ],
 );
 
@@ -407,7 +410,10 @@ export const groups = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     createdAt: requiredNow("created_at"),
   },
-  (table) => [uniqueIndex("groups_slug_unique").on(table.slug)],
+  (table) => [
+    uniqueIndex("groups_slug_unique").on(table.slug),
+    index("groups_created_by_idx").on(table.createdByUserId),
+  ],
 );
 
 export const groupMembers = sqliteTable(
@@ -466,6 +472,7 @@ export const groupInvites = sqliteTable(
       .where(sql`${table.email} is null and ${table.status} = 'pending'`),
     index("group_invites_group_idx").on(table.groupId),
     index("group_invites_email_idx").on(table.email),
+    index("group_invites_invited_by_idx").on(table.invitedByUserId),
     check(
       "group_invites_status_check",
       oneOf(table.status, groupInviteStatuses),
@@ -559,6 +566,11 @@ export const creditEntries = sqliteTable(
     uniqueIndex("credit_entries_wager_return_uidx")
       .on(table.wagerId)
       .where(sql`${table.kind} = 'return'`),
+    // One debit per wager: a retried placement can't stake twice.
+    uniqueIndex("credit_entries_wager_stake_uidx")
+      .on(table.wagerId)
+      .where(sql`${table.kind} = 'stake'`),
+    index("credit_entries_settlement_run_idx").on(table.settlementRunId),
     index("credit_entries_return_created_idx")
       .on(table.createdAt, table.outcome)
       .where(sql`${table.kind} = 'return'`),
@@ -640,6 +652,7 @@ export const gameComments = sqliteTable(
       table.canonicalGameId,
       table.createdAt,
     ),
+    index("game_comments_user_idx").on(table.userId),
     check("game_comments_phase_check", oneOf(table.phase, gameCommentPhases)),
   ],
 );
@@ -667,6 +680,7 @@ export const commentVotes = sqliteTable(
       table.kind,
     ),
     index("comment_votes_comment_idx").on(table.commentId),
+    index("comment_votes_user_idx").on(table.userId),
     check("comment_votes_kind_check", oneOf(table.kind, commentVoteKinds)),
   ],
 );

@@ -13,6 +13,7 @@ import {
   signSession,
   sqlString,
 } from "./d1-local.ts";
+import { assertServerUsesLocalD1 } from "./local-db-guard.ts";
 
 const HOUSE_PRICE = 1.85;
 const STAKE = 10;
@@ -162,6 +163,7 @@ async function main() {
   const ownerCookie = signSession(ownerToken, secret);
   const joinerCookie = signSession(joinerToken, secret);
   const outsiderCookie = signSession(outsiderToken, secret);
+  await assertServerUsesLocalD1(base, ownerCookie);
 
   const created = await request(base, "POST", "/api/groups", ownerCookie, {
     name: `T10 ${ownerId.slice(0, 8)}`,

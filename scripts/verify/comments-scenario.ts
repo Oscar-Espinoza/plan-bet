@@ -13,6 +13,7 @@ import {
   signSession,
   sqlString,
 } from "./d1-local.ts";
+import { assertServerUsesLocalD1 } from "./local-db-guard.ts";
 
 const STAKE = 10;
 const MARKET_ID = "baseball-moneyline";
@@ -195,6 +196,7 @@ async function main() {
   const cookieA = signSession(tokenA, secret);
   const cookieB = signSession(tokenB, secret);
   const cookieOut = signSession(tokenOut, secret);
+  await assertServerUsesLocalD1(base, cookieA);
 
   const betA = await request(
     base,

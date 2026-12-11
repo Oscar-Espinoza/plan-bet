@@ -14,8 +14,10 @@ pnpm dev
 pnpm build && pnpm start
 pnpm format:check && pnpm lint && pnpm typecheck && pnpm build   # what CI runs
 
-pnpm db:generate   # drizzle-kit generate after editing src/db/schema.ts
-pnpm db:migrate
+pnpm db:generate   # drizzle-kit generate after editing src/lib/server/db/schema.ts
+pnpm db:migrate:local   # apply drizzle/ to local D1
+pnpm verify:races  # credit/invite races and DB rules on a throwaway local D1 (~6 s)
+.claude/fast-check <files>   # what the agent Stop hook runs on changed files
 pnpm db:seed       # idempotent team seed
 pnpm test:seed <email>   # seed a usability-session account: settled wagers and a group
 pnpm data:refresh:soccer   # manual provider refresh (needs DATABASE_URL + real tokens)

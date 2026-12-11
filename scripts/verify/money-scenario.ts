@@ -18,6 +18,7 @@ import {
   signSession,
   sqlString,
 } from "./d1-local.ts";
+import { assertServerUsesLocalD1 } from "./local-db-guard.ts";
 
 const HOUSE_PRICE = 1.85;
 const STAKE = 10;
@@ -211,6 +212,7 @@ async function main() {
   const closedRoute = `t08a-closed-${userId.slice(0, 8)}`;
   const cookie = signSession(token, secret);
   seed(userId, token, outsiderGroupId, memberGroupId, openRoute, closedRoute);
+  await assertServerUsesLocalD1(base, cookie);
 
   const opening = counts(userId);
   if (opening.balance !== 1000 || opening.wagers !== 0) {

@@ -9,6 +9,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertLocalBase } from "./local-db-guard.ts";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -71,7 +72,7 @@ export function argBase(defaultBase: string): string {
   const index = process.argv.indexOf("--base");
   const value = index === -1 ? defaultBase : process.argv[index + 1];
   if (!value) throw new Error("Missing value for --base");
-  return value.replace(/\/+$/, "");
+  return assertLocalBase(value.replace(/\/+$/, ""));
 }
 
 export function readDevVar(name: string): string {

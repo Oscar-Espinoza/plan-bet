@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# The agent's fast check: the cheap part of `pnpm check`, on the files an
+# agent just changed. The shared guardrails Stop hook
+# (~/.config/claude-guardrails/hooks/stop_check.py) runs it with the
+# repo-relative paths as arguments. `pnpm check` (build + budgets) stays the
+# full gate before a merge.
+#
+#   prettier and eslint   on the changed files
+#   svelte-check          when a .ts/.svelte/.js file changed (types are whole-project)
+#   pnpm verify:races     when a migration, the schema or a credit/wager/invite/lease
+#                         module changed (throwaway local D1, about 6 s)
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+files=()
+for f in "$@"; do [[ -f "$f" ]] && files+=("$f"); done
+[[ ${#files[@]} -eq 0 ]] && exit 0
+
+failed=0
+ran=()
+step() {
+  local label=$1; shift
+  ran+=("$label")
+  local out
+  if ! out=$("$@" 2>&1); then
+    failed=1
+    printf 'fast-check: %s failed:\n%s\n' "$label" "$(tail -c 4000 <<<"$out")"
+  fi
+}
+
+step prettier pnpm exec prettier --check --ignore-unknown --cache --cache-location .prettier-cache "${files[@]}"
+
+code=()
+for f in "${files[@]}"; do
+  case "$f" in
+    legacy/*) ;;
+    *.ts | *.js | *.mjs | *.svelte) code+=("$f") ;;
+  esac
+done
+if [[ ${#code[@]} -gt 0 ]]; then
+  step eslint pnpm exec eslint --max-warnings=0 --cache --no-warn-ignored "${code[@]}"
+  step svelte-check pnpm typecheck
+fi
+
+for f in "${files[@]}"; do
+  case "$f" in
+    drizzle/*.sql | src/lib/server/db/schema.ts | \
+      src/lib/server/data/credits.ts | src/lib/server/data/wagers.ts | \
+      src/lib/server/data/groups.ts | src/lib/server/data/settlement.ts | \
+      src/lib/server/data/sports-repository.ts | scripts/verify/race-scenario.ts | \
+      scripts/verify/local-db-guard.ts)
+      step "verify:races" pnpm verify:races
+      break
+      ;;
+  esac
+done
+
+if [[ $failed -eq 0 ]]; then
+  echo "fast-check: $(IFS=,; echo "${ran[*]}") passed"
+fi
+exit $failed
