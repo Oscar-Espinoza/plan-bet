@@ -463,6 +463,13 @@ async function main() {
           "late lease completion changes nothing",
           { second: Boolean(second), completed, state },
         );
+        await refused(
+          db,
+          "database refuses reviving an expired lease",
+          "status is final",
+          "update ingestion_runs set status = 'succeeded' where id = ?",
+          first.id,
+        );
       }
     } finally {
       await proxy.dispose();
