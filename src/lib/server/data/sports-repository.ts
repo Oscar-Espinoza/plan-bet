@@ -15,6 +15,7 @@ import {
 } from "../domain/contracts";
 import { stableHash } from "../domain/stable-hash";
 import { getDatabase, runBatch } from "../db/client";
+import { logEvent } from "../logger";
 import {
   buddyMessages,
   fixtureContext,
@@ -153,8 +154,8 @@ export async function acquireRefreshLease(input: {
  * Compare-and-set: only a lease still running can complete. One that
  * outlived LEASE_TIMEOUT_MS was already marked failed (lease_expired) by
  * the next acquirer and stays that way; this then changes no row and
- * returns false. The ingestion_runs_status_final trigger refuses the
- * overwrite at the database too.
+ * returns false and logs refresh_lease_lost. The
+ * ingestion_runs_status_final trigger (0005) refuses the overwrite too.
  */
 export async function completeRefreshLease(input: {
   id: string;
@@ -181,7 +182,15 @@ export async function completeRefreshLease(input: {
     .where(
       and(eq(ingestionRuns.id, input.id), eq(ingestionRuns.status, "running")),
     );
-  return changedRows(result) === 1;
+  const completed = changedRows(result) === 1;
+  if (!completed) {
+    logEvent("warn", "refresh_lease_lost", {
+      leaseId: input.id,
+      status: input.status,
+      durationMs: completedAt.getTime() - input.startedAt.getTime(),
+    });
+  }
+  return completed;
 }
 
 export async function recordProviderDiagnostic(input: {

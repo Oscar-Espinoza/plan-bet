@@ -118,11 +118,10 @@ Placement (`src/data/wagers.ts`) re-reads the game and the house price server-si
 
 ## Deployment order
 
-1. Apply migrations to production (`pnpm exec wrangler d1 migrations apply DB --remote`). **Before** deploying, never after. Count the rows a new constraint would reject first; it must be zero.
-2. Deploy a preview.
-3. Smoke the preview by hand: the board, a game page, placing a bet, `/you`.
-4. Confirm `/api/health` reports `database.schema: "current"` — meaning every expected table exists **and** `drizzle.__drizzle_migrations` has applied the latest migration in the build's `drizzle/meta/_journal.json` (`pendingMigrations: 0`). `unknown` means the database or the migration table couldn't be read.
-5. Promote, then tag.
+1. Apply migrations to production (`pnpm exec wrangler d1 migrations apply DB --remote`). **Before** deploying, never after. Count the rows a new constraint would reject first; it must be zero. A constraint the currently deployed code could violate ships in a later release, after the code that respects it is live on both Workers (as `0005_lease_status_final.sql` followed `0004`).
+2. Deploy both Workers, which share `src/lib/server/data` and the production D1: `pnpm build && pnpm exec wrangler deploy` (`matchday`) and `pnpm exec wrangler deploy --config workers/jobs/wrangler.jsonc` (`matchday-jobs`), one right after the other. Old code runs against the new schema until both are live.
+3. Confirm `/api/health` reports `database.schema: "current"` — every expected table exists **and** `d1_migrations` has applied the latest migration in the build's `drizzle/meta/_journal.json` (`pendingMigrations: 0`). `unknown` means the database or the migration table couldn't be read.
+4. Smoke production by hand: the board, a game page, placing a bet, `/you`.
 
 `CRON_SECRET` and `RATE_LIMIT_HASH_SECRET` must be set in the hosting environment before the first cron fires. Without `RATE_LIMIT_HASH_SECRET` the IP hash falls back to a per-process salt, so IP quotas reset on every redeploy.
 

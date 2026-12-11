@@ -12,9 +12,16 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# Every changed path, deleted ones included (they still decide what runs);
+# only existing files go to prettier and eslint.
+paths=()
 files=()
-for f in "$@"; do [[ -f "$f" ]] && files+=("$f"); done
-[[ ${#files[@]} -eq 0 ]] && exit 0
+for f in "$@"; do
+  f=${f#./}
+  paths+=("$f")
+  [[ -f "$f" ]] && files+=("$f")
+done
+[[ ${#paths[@]} -eq 0 ]] && exit 0
 
 failed=0
 ran=()
@@ -28,25 +35,28 @@ step() {
   fi
 }
 
-step prettier pnpm exec prettier --check --ignore-unknown --cache --cache-location .prettier-cache "${files[@]}"
+[[ ${#files[@]} -gt 0 ]] && step prettier pnpm exec prettier --check --ignore-unknown --cache --cache-location .prettier-cache "${files[@]}"
 
+# A deleted module can still break its importers, so it triggers svelte-check.
 code=()
-for f in "${files[@]}"; do
+typed=0
+for f in "${paths[@]}"; do
   case "$f" in
     legacy/*) ;;
-    *.ts | *.js | *.mjs | *.svelte) code+=("$f") ;;
+    *.ts | *.js | *.mjs | *.svelte)
+      typed=1
+      [[ -f "$f" ]] && code+=("$f")
+      ;;
   esac
 done
-if [[ ${#code[@]} -gt 0 ]]; then
-  step eslint pnpm exec eslint --max-warnings=0 --cache --no-warn-ignored "${code[@]}"
-  step svelte-check pnpm typecheck
-fi
+[[ ${#code[@]} -gt 0 ]] && step eslint pnpm exec eslint --max-warnings=0 --cache --no-warn-ignored "${code[@]}"
+[[ $typed -eq 1 ]] && step svelte-check pnpm typecheck
 
-for f in "${files[@]}"; do
+for f in "${paths[@]}"; do
   case "$f" in
-    drizzle/*.sql | src/lib/server/db/schema.ts | \
-      src/lib/server/data/credits.ts | src/lib/server/data/wagers.ts | \
-      src/lib/server/data/groups.ts | src/lib/server/data/settlement.ts | \
+    drizzle/*.sql | src/lib/server/db/* | \
+      src/lib/server/data/credits.ts | src/lib/server/data/wagers*.ts | \
+      src/lib/server/data/groups*.ts | src/lib/server/data/settlement.ts | \
       src/lib/server/data/sports-repository.ts | scripts/verify/race-scenario.ts | \
       scripts/verify/local-db-guard.ts)
       step "verify:races" pnpm verify:races

@@ -9,6 +9,7 @@
  * - reset and placement on different locks drove a balance negative;
  * - a retried placement debited twice;
  * - accept and revoke raced on one invite.
+ * It also checks a lease that outlived its timeout can't be completed late.
  * The app code keeps them apart with single-batch predicates. The triggers
  * and unique indexes in drizzle/0004_guardrails.sql refuse them even if a
  * later change splits a batch, and the "database refuses" checks prove that.
@@ -184,6 +185,9 @@ async function main() {
     const { commitPlacement } = await load("src/lib/server/data/wagers.ts");
     const { createGroup, inviteToGroup, acceptGroupInvite, revokeInvite } =
       await load("src/lib/server/data/groups.ts");
+    const { acquireRefreshLease, completeRefreshLease } = await load(
+      "src/lib/server/data/sports-repository.ts",
+    );
 
     try {
       const game = await seedGame(db);
@@ -210,7 +214,10 @@ async function main() {
       // 1. Reset racing a placement of the whole balance. Balance 1500
       // (grant 1000 + an earlier reset of +500, outside the hourly window).
       // Either order ends at 1000: wager then reset (0 → 1000), or reset
-      // then a refused wager. The Postgres bug ended at -500.
+      // then a refused wager. The Postgres bug ended at -500. Local D1 runs
+      // batches in call order, so the rounds alternate who calls first and
+      // both winners must show up.
+      const resetWinners = { placement: 0, reset: 0 };
       for (let round = 0; round < ROUNDS; round += 1) {
         const user = await seedUser(db, "race-reset");
         await db
@@ -220,10 +227,15 @@ async function main() {
           )
           .bind(randomUUID(), user.id, Date.now() - 2 * 3_600_000)
           .run();
-        const [placed, reset] = await Promise.all([
-          placement(user.id, 1500, randomUUID()),
-          resetBankroll({ userId: user.id }),
-        ]);
+        const placing = () => placement(user.id, 1500, randomUUID());
+        const resetting = () => resetBankroll({ userId: user.id });
+        const [placed, reset] =
+          round % 2 === 0
+            ? await Promise.all([placing(), resetting()])
+            : await Promise.all([resetting(), placing()]).then(
+                ([r, p]) => [p, r] as const,
+              );
+        resetWinners[placed.ok ? "placement" : "reset"] += 1;
         const final = await balance(db, user.id);
         const lowest = await lowestRunningBalance(db, user.id);
         const okPlacement =
@@ -239,6 +251,11 @@ async function main() {
           },
         );
       }
+      check(
+        resetWinners.placement > 0 && resetWinners.reset > 0,
+        "reset+wager exercised both orders",
+        resetWinners,
+      );
 
       // 2. One placement retried five times at once with the same key:
       // one wager, one debit, every response names that wager.
@@ -329,6 +346,13 @@ async function main() {
           "update credit_entries set amount = 0 where user_id = ?",
           user.id,
         );
+        await refused(
+          db,
+          "database refuses a wager update",
+          "append-only",
+          "update wagers set stake = 1 where id = ?",
+          wager?.id,
+        );
       }
 
       // 3. Accept and revoke at once on one invite. The invite ends in
@@ -345,18 +369,24 @@ async function main() {
           email: joiner.email,
         });
         if (!invite.ok) throw new Error(`invite failed: ${invite.reason}`);
-        const [accepted, revoked] = await Promise.all([
+        const accepting = () =>
           acceptGroupInvite({
             token: invite.token,
             userId: joiner.id,
             userEmail: joiner.email,
-          }),
+          });
+        const revoking = () =>
           revokeInvite({
             inviteId: invite.invite.id,
             groupId: group.id,
             userId: owner.id,
-          }),
-        ]);
+          });
+        const [accepted, revoked] =
+          round % 2 === 0
+            ? await Promise.all([accepting(), revoking()])
+            : await Promise.all([revoking(), accepting()]).then(
+                ([r, a]) => [a, r] as const,
+              );
         const [state] = await rows(
           db,
           `select status,
@@ -380,16 +410,60 @@ async function main() {
         if (state?.status === "accepted") acceptedId = invite.invite.id;
       }
 
-      // Whichever won, the other transition is final at the database.
-      const finalInvite = revokedId ?? acceptedId;
+      check(
+        Boolean(revokedId && acceptedId),
+        "accept+revoke exercised both orders",
+        { revokedId, acceptedId },
+      );
+      // Neither settled state can move at the database.
       await refused(
         db,
-        "database refuses moving a settled invite",
+        "database refuses accepting a revoked invite",
         "status is final",
-        "update group_invites set status = ? where id = ?",
-        revokedId ? "accepted" : "revoked",
-        finalInvite,
+        "update group_invites set status = 'accepted' where id = ?",
+        revokedId,
       );
+      await refused(
+        db,
+        "database refuses revoking an accepted invite",
+        "status is final",
+        "update group_invites set status = 'revoked' where id = ?",
+        acceptedId,
+      );
+
+      // 4. A lease that outlived its timeout: the next acquirer marks it
+      // lease_expired, and the late completion of the first run changes
+      // nothing (settlement and refresh share this lease).
+      {
+        const scope = { provider: "race", operation: "race", scope: "all" };
+        const first = await acquireRefreshLease({
+          ...scope,
+          requestId: "first",
+          now: new Date(Date.now() - 60 * 60 * 1000),
+        });
+        const second = await acquireRefreshLease({
+          ...scope,
+          requestId: "second",
+        });
+        const completed = await completeRefreshLease({
+          id: first.id,
+          startedAt: first.startedAt,
+          status: "succeeded",
+        });
+        const [state] = await rows(
+          db,
+          "select status, error_code from ingestion_runs where id = ?",
+          first.id,
+        );
+        check(
+          Boolean(second) &&
+            completed === false &&
+            state?.status === "failed" &&
+            state?.error_code === "lease_expired",
+          "late lease completion changes nothing",
+          { second: Boolean(second), completed, state },
+        );
+      }
     } finally {
       await proxy.dispose();
     }

@@ -38,18 +38,12 @@ BEFORE UPDATE ON wagers
 BEGIN
   SELECT RAISE(ABORT, 'wagers is append-only');
 END;--> statement-breakpoint
--- Status transitions are compare-and-set: only a pending invite and a
--- running ingestion lease may change status. Callers update with
--- "where status = 'pending'" / "'running'", so a lost race changes no row.
+-- Invite status transitions are compare-and-set: only a pending invite may
+-- change status. Every caller updates "where status = 'pending'", so a lost
+-- race changes no row. The lease rule is 0005, applied after deploy.
 CREATE TRIGGER group_invites_status_final
 BEFORE UPDATE OF status ON group_invites
 WHEN OLD.status <> 'pending'
 BEGIN
   SELECT RAISE(ABORT, 'group_invites: status is final once it leaves pending');
-END;--> statement-breakpoint
-CREATE TRIGGER ingestion_runs_status_final
-BEFORE UPDATE OF status ON ingestion_runs
-WHEN OLD.status <> 'running'
-BEGIN
-  SELECT RAISE(ABORT, 'ingestion_runs: status is final once it leaves running');
 END;
