@@ -65,7 +65,7 @@ for f in "${paths[@]}"; do
   esac
 done
 
-if [[ $failed -eq 0 ]]; then
+if [[ $failed -eq 0 && ${#ran[@]} -gt 0 ]]; then
   echo "fast-check: $(IFS=,; echo "${ran[*]}") passed"
 fi
 exit $failed

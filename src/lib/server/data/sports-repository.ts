@@ -166,6 +166,10 @@ export async function completeRefreshLease(input: {
   errorMessage?: string;
 }): Promise<boolean> {
   const completedAt = new Date();
+  const durationMs = Math.max(
+    0,
+    completedAt.getTime() - input.startedAt.getTime(),
+  );
   const result = await getDatabase()
     .update(ingestionRuns)
     .set({
@@ -174,10 +178,7 @@ export async function completeRefreshLease(input: {
       errorCode: input.errorCode,
       errorMessage: input.errorMessage?.slice(0, 240),
       completedAt,
-      durationMs: Math.max(
-        0,
-        completedAt.getTime() - input.startedAt.getTime(),
-      ),
+      durationMs,
     })
     .where(
       and(eq(ingestionRuns.id, input.id), eq(ingestionRuns.status, "running")),
@@ -187,7 +188,7 @@ export async function completeRefreshLease(input: {
     logEvent("warn", "refresh_lease_lost", {
       leaseId: input.id,
       status: input.status,
-      durationMs: completedAt.getTime() - input.startedAt.getTime(),
+      durationMs,
     });
   }
   return completed;
