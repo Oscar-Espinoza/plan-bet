@@ -1,6 +1,6 @@
+import type { QuickKind } from "../../shared/reactions";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
-  commentVoteKindSchema,
   gameCommentSchema,
   type CommentVoteKind,
   gameSummarySchema,
@@ -10,6 +10,7 @@ import {
 } from "../domain/contracts";
 import { getDatabase, type Database } from "../db/client";
 import {
+  commentReactions,
   commentVotes,
   gameComments,
   games,
@@ -33,12 +34,14 @@ export function commentPhase(
 }
 
 type VoteTally = {
+  reactions: GameComment["reactions"];
   shameVotes: number;
   slanderVotes: number;
   viewerVoted: CommentVoteKind[];
 };
 
 const NO_VOTES: VoteTally = {
+  reactions: [],
   shameVotes: 0,
   slanderVotes: 0,
   viewerVoted: [],
@@ -58,6 +61,8 @@ function rowToComment(
   return gameCommentSchema.parse({
     id: row.id,
     parentCommentId: row.parentCommentId,
+    replyToCommentId: row.replyToCommentId ?? row.parentCommentId,
+    gif: row.gif,
     groupId: row.groupId,
     userId: row.userId,
     authorName,
@@ -131,41 +136,57 @@ export async function listCommentThreads(
     .innerJoin(user, eq(user.id, gameComments.userId))
     .where(
       and(
-        inArray(gameComments.groupId, groupIds),
+        sql`${gameComments.groupId} in (select value from json_each(${JSON.stringify(groupIds)}))`,
         eq(gameComments.canonicalGameId, canonicalGameId),
       ),
     )
     .orderBy(asc(gameComments.createdAt));
 
-  const commentIds = commentRows.map((row) => row.comment.id);
-  const tallyRows = commentIds.length
-    ? await getDatabase()
+  // Bound variables stay constant even on threads with over 100 messages.
+  const ids = JSON.stringify(commentRows.map((row) => row.comment.id));
+  const db = getDatabase();
+  const tallyByComment = new Map<string, VoteTally>();
+  if (commentRows.length) {
+    const [votes, reactions] = await db.batch([
+      db
         .select({
           commentId: commentVotes.commentId,
           kind: commentVotes.kind,
-          votes: sql<number>`count(*)`.mapWith(Number),
-          viewerVoted: sql<boolean>`max(case when ${commentVotes.userId} = ${userId} then 1 else 0 end) = 1`,
+          count: sql<number>`count(*)`,
+          mine: sql<number>`max(${commentVotes.userId}=${userId})`,
         })
         .from(commentVotes)
-        .where(inArray(commentVotes.commentId, commentIds))
-        .groupBy(commentVotes.commentId, commentVotes.kind)
-    : [];
-
-  const tallyByComment = new Map<string, VoteTally>();
-  for (const row of tallyRows) {
-    const tally = tallyByComment.get(row.commentId) ?? {
-      ...NO_VOTES,
-      viewerVoted: [],
-    };
-    if (row.kind === "shame") tally.shameVotes = row.votes;
-    else tally.slanderVotes = row.votes;
-    if (row.viewerVoted) {
-      const parsed = commentVoteKindSchema.safeParse(row.kind);
-      if (parsed.success) tally.viewerVoted.push(parsed.data);
+        .where(
+          sql`${commentVotes.commentId} in (select value from json_each(${ids}))`,
+        )
+        .groupBy(commentVotes.commentId, commentVotes.kind),
+      db
+        .select({
+          commentId: commentReactions.commentId,
+          kind: commentReactions.kind,
+          count: sql<number>`count(*)`,
+          mine: sql<number>`max(${commentReactions.userId}=${userId})`,
+        })
+        .from(commentReactions)
+        .where(
+          sql`${commentReactions.commentId} in (select value from json_each(${ids}))`,
+        )
+        .groupBy(commentReactions.commentId, commentReactions.kind),
+    ]);
+    for (const { commentId, kind, count, mine } of [...votes, ...reactions]) {
+      const tally: VoteTally = tallyByComment.get(commentId) ?? {
+        ...NO_VOTES,
+        reactions: [],
+        viewerVoted: [],
+      };
+      if (kind === "shame" || kind === "slander") {
+        if (kind === "shame") tally.shameVotes = count;
+        else tally.slanderVotes = count;
+        if (mine) tally.viewerVoted.push(kind);
+      } else tally.reactions.push({ kind, count, mine: !!mine });
+      tallyByComment.set(commentId, tally);
     }
-    tallyByComment.set(row.commentId, tally);
   }
-
   const commentsByGroup = new Map<string, GameComment[]>();
   for (const row of commentRows) {
     const comment = rowToComment(
@@ -223,6 +244,8 @@ export async function postComment(input: {
   canonicalGameId: string;
   body: string;
   parentCommentId?: string;
+  gif?: number;
+  phase?: GameCommentPhase;
   now: Date;
   actorName?: string | null;
   game?: { scheduledAt: string; status: GameStatus };
@@ -249,7 +272,8 @@ export async function postComment(input: {
   }
 
   const phase = commentPhase(scheduledAt, input.now, status);
-  if (!phase) return { ok: false, reason: "phase_closed" };
+  if (!phase || (input.phase && input.phase !== phase))
+    return { ok: false, reason: "phase_closed" };
 
   let parentCommentId: string | null = null;
   if (input.parentCommentId) {
@@ -297,7 +321,9 @@ export async function postComment(input: {
         ${parentCommentId},
         ${phase},
         ${input.body},
-        ${nowMs}
+        ${nowMs},
+        ${input.parentCommentId ?? null},
+        ${input.gif ?? null}
       where exists (
         select 1 from ${groupMembers}
         where ${groupMembers.groupId} = ${input.groupId}
@@ -439,5 +465,28 @@ export async function castVote(input: {
     return { ok: false, reason: "already_voted" };
   }
 
+  return { ok: true };
+}
+
+// Quick reactions may be added or removed. Votes remain permanent and
+// restricted to opposing picks. Recheck eligibility inside each write.
+export async function setReaction(input: {
+  userId: string;
+  commentId: string;
+  kind: QuickKind;
+  active: boolean;
+}): Promise<CastVoteResult> {
+  const { userId, commentId, kind, active } = input;
+  const db = getDatabase();
+  const eligible = sql`exists (select 1 from game_comments c
+ join group_members m on m.group_id=c.group_id and m.user_id=${userId}
+ join wagers w on w.group_id=c.group_id and w.canonical_game_id=c.canonical_game_id and w.user_id=m.user_id
+ where c.id=${commentId})`;
+  const write = active
+    ? sql`insert into comment_reactions(comment_id,user_id,kind) select ${commentId},${userId},${kind} where ${eligible} on conflict do nothing`
+    : sql`delete from comment_reactions where comment_id=${commentId} and user_id=${userId} and kind=${kind} and ${eligible}`;
+  const result = await db.run(write);
+  if (!result.meta.changes && !(await db.get(sql`select 1 where ${eligible}`)))
+    return { ok: false, reason: "not_eligible" };
   return { ok: true };
 }

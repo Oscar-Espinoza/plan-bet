@@ -1,3 +1,4 @@
+import { quickKinds, stickers } from "../../shared/reactions";
 import { z } from "zod";
 import { MAX_STAKE, MIN_STAKE } from "../../shared/markets";
 
@@ -419,9 +420,23 @@ export type GameCommentPhase = z.infer<typeof gameCommentPhaseSchema>;
 export const commentVoteKindSchema = z.enum(["shame", "slander"]);
 export type CommentVoteKind = z.infer<typeof commentVoteKindSchema>;
 
+const gifSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(stickers.length - 1);
 export const gameCommentSchema = z.object({
   id: z.uuid(),
   parentCommentId: z.uuid().nullable().optional(),
+  replyToCommentId: z.uuid().nullable(),
+  gif: gifSchema.nullable(),
+  reactions: z.array(
+    z.object({
+      kind: z.enum(quickKinds),
+      count: z.number().int().positive(),
+      mine: z.boolean(),
+    }),
+  ),
   groupId: z.uuid(),
   userId: userIdSchema,
   authorName: z.string().nullable(),
@@ -430,7 +445,7 @@ export const gameCommentSchema = z.object({
   // than a mystery disabled button.
   authorSelectionLabel: z.string(),
   phase: gameCommentPhaseSchema,
-  body: z.string().min(1),
+  body: z.string(),
   createdAt: z.iso.datetime(),
   shameVotes: z.number().int().nonnegative(),
   slanderVotes: z.number().int().nonnegative(),
@@ -438,14 +453,19 @@ export const gameCommentSchema = z.object({
 });
 export type GameComment = z.infer<typeof gameCommentSchema>;
 
-export const gameCommentRequestSchema = z.object({
-  groupId: z.uuid(),
-  parentCommentId: z.uuid().optional(),
-  body: z.string().trim().min(1).max(280),
-});
+export const gameCommentRequestSchema = z
+  .object({
+    groupId: z.uuid(),
+    parentCommentId: z.uuid().optional(),
+    body: z.string().trim().max(280),
+    gif: gifSchema.optional(),
+    phase: gameCommentPhaseSchema.optional(),
+  })
+  .refine((v) => !!v.body || v.gif !== undefined);
 export type GameCommentRequestInput = z.infer<typeof gameCommentRequestSchema>;
 
-export const commentVoteRequestSchema = z.object({
-  kind: commentVoteKindSchema,
-});
+export const commentVoteRequestSchema = z.union([
+  z.object({ kind: commentVoteKindSchema }),
+  z.object({ kind: z.enum(quickKinds), active: z.boolean() }),
+]);
 export type CommentVoteRequestInput = z.infer<typeof commentVoteRequestSchema>;

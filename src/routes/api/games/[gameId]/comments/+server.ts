@@ -32,7 +32,7 @@ export const POST: RequestHandler = async (event) => {
   if (!body.ok) {
     return apiFailure(
       "invalid_request",
-      "Send a groupId and a comment of 1 to 280 characters.",
+      "Send a groupId and a GIF or a comment of up to 280 characters.",
       context,
     );
   }
@@ -52,6 +52,8 @@ export const POST: RequestHandler = async (event) => {
     groupId: body.data.groupId,
     canonicalGameId: game.canonicalId,
     body: body.data.body,
+    gif: body.data.gif,
+    phase: body.data.phase,
     parentCommentId: body.data.parentCommentId,
     now: new Date(),
     game: {

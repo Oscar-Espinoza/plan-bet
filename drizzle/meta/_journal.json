@@ -43,6 +43,13 @@
       "when": 1796966428804,
       "tag": "0005_lease_status_final",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797345275444,
+      "tag": "0006_comment_stream",
+      "breakpoints": true
     }
   ]
 }

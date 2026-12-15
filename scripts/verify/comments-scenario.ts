@@ -356,6 +356,58 @@ async function main() {
     );
   }
 
+  const post = (cookie, fields) =>
+    request(base, "POST", `/api/games/${routeId}/comments`, cookie, {
+      groupId,
+      body: "Test",
+      ...fields,
+    });
+  const [own, duplicateReply] = await Promise.all([
+    post(cookieB, { body: "", gif: 0 }),
+    post(cookieB, { parentCommentId: rootId }),
+  ]);
+  const target = reply.payload?.data?.comment?.id;
+  const nested = await post(cookieA, { parentCommentId: target });
+  const another = await post(cookieA, {
+    parentCommentId: own.payload?.data?.comment?.id,
+  });
+  const duplicate = await post(cookieA, { parentCommentId: target });
+  if (
+    own.status === 201 &&
+    own.payload.data.comment.gif === 0 &&
+    duplicateReply.status === 400 &&
+    nested.status === 201 &&
+    nested.payload.data.comment.parentCommentId === rootId &&
+    nested.payload.data.comment.replyToCommentId === target &&
+    another.status === 201 &&
+    duplicate.status === 400
+  )
+    pass("independent main, exact reply targets and one level");
+  else
+    fail(
+      "reply limits",
+      String([
+        own.status,
+        duplicateReply.status,
+        nested.status,
+        another.status,
+        duplicate.status,
+      ]),
+    );
+  const react = (cookie, active) =>
+    request(base, "POST", `/api/comments/${rootId}/votes`, cookie, {
+      kind: "fire",
+      active,
+    });
+  if (
+    (await react(cookieOut, true)).status === 403 &&
+    (await react(cookieA, true)).status === 201 &&
+    (await react(cookieA, false)).status === 201 &&
+    d1(`select * from comment_reactions where comment_id=${sqlString(rootId)}`)
+      .length === 0
+  )
+    pass("private quick reactions");
+  else fail("quick reactions", "eligibility or toggle failed");
   const commentId = rootId;
   const shame1 = await request(
     base,
@@ -393,6 +445,29 @@ async function main() {
     );
   }
 
+  d1(
+    `update games set summary=json_set(summary, '$.status', 'finished') where canonical_id=${sqlString(canonicalId)}`,
+  );
+  const afterMain = await post(cookieB, { phase: "after" });
+  const afterReply = await post(cookieB, {
+    phase: "after",
+    parentCommentId: rootId,
+  });
+  const afterDupReply = await post(cookieB, {
+    phase: "after",
+    parentCommentId: rootId,
+  });
+  if (
+    afterMain.status === 201 &&
+    afterReply.status === 201 &&
+    afterDupReply.status === 400
+  )
+    pass("after slots reopen independently");
+  else
+    fail(
+      "after phase",
+      String([afterMain.status, afterReply.status, afterDupReply.status]),
+    );
   if (failures.length === 0) {
     console.log("COMMENTS SCENARIO OK");
   } else {

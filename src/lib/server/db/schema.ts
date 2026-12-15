@@ -1,3 +1,4 @@
+import { quickKinds } from "../../shared/reactions";
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
@@ -635,14 +636,25 @@ export const gameComments = sqliteTable(
     phase: text("phase", { enum: gameCommentPhases }).notNull(),
     body: text("body").notNull(),
     createdAt: requiredNow("created_at"),
+    replyToCommentId: text("reply_to_comment_id").references(
+      (): AnySQLiteColumn => gameComments.id,
+      { onDelete: "restrict" },
+    ),
+    gif: integer("gif"),
   },
   (table) => [
-    uniqueIndex("game_comments_one_per_phase_uidx").on(
-      table.groupId,
-      table.canonicalGameId,
-      table.userId,
-      table.phase,
-    ),
+    uniqueIndex("game_comments_root_per_phase_uidx")
+      .on(table.groupId, table.canonicalGameId, table.userId, table.phase)
+      .where(sql`${table.parentCommentId} is null`),
+    uniqueIndex("game_comments_reply_per_target_uidx")
+      .on(
+        table.groupId,
+        table.canonicalGameId,
+        table.userId,
+        table.phase,
+        table.replyToCommentId,
+      )
+      .where(sql`${table.parentCommentId} is not null`),
     index("game_comments_parent_idx").on(
       table.parentCommentId,
       table.createdAt,
@@ -682,5 +694,23 @@ export const commentVotes = sqliteTable(
     index("comment_votes_comment_idx").on(table.commentId),
     index("comment_votes_user_idx").on(table.userId),
     check("comment_votes_kind_check", oneOf(table.kind, commentVoteKinds)),
+  ],
+);
+
+export const commentReactions = sqliteTable(
+  "comment_reactions",
+  {
+    commentId: text("comment_id")
+      .notNull()
+      .references(() => gameComments.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: quickKinds }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.commentId, t.userId, t.kind] }),
+    index("comment_reactions_user_idx").on(t.userId),
+    check("comment_reactions_kind_check", oneOf(t.kind, quickKinds)),
   ],
 );

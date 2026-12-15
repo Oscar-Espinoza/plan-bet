@@ -191,7 +191,9 @@ export async function resolveContext(
           );
           const hasCommented = thread.comments.some(
             (comment) =>
-              comment.userId === viewer.userId && comment.phase === phase,
+              comment.userId === viewer.userId &&
+              !comment.parentCommentId &&
+              comment.phase === phase,
           );
           if (phase && !hasCommented) draft = { groupId: thread.groupId };
         }

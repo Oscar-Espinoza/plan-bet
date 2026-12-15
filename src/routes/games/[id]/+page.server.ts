@@ -186,7 +186,9 @@ async function loadSocialDiscussion(
       postingPhase: currentPhase,
       hasCommented: thread.comments.some(
         (comment) =>
-          comment.userId === userId && comment.phase === currentPhase,
+          comment.userId === userId &&
+          !comment.parentCommentId &&
+          comment.phase === currentPhase,
       ),
       viewerSelectionLabel: selectionByGroup.get(thread.groupId) ?? null,
       pins: pickPins(thread.comments),

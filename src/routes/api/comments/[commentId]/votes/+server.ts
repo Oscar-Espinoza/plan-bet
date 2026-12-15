@@ -6,7 +6,7 @@ import {
   createRouteContext,
 } from "#lib/server/api-response";
 import { requireAccount } from "#lib/server/auth";
-import { castVote } from "#lib/server/data/game-comments";
+import { castVote, setReaction } from "#lib/server/data/game-comments";
 import { commentVoteRequestSchema } from "#lib/server/domain/contracts";
 
 export const POST: RequestHandler = async (event) => {
@@ -29,18 +29,21 @@ export const POST: RequestHandler = async (event) => {
 
   const body = await readJsonBody(event.request, commentVoteRequestSchema);
   if (!body.ok) {
-    return apiFailure(
-      "invalid_request",
-      "Send a kind of shame or slander.",
-      context,
-    );
+    return apiFailure("invalid_request", "Send a valid reaction.", context);
   }
 
-  const outcome = await castVote({
-    userId: account.userId,
-    commentId: event.params.commentId,
-    kind: body.data.kind,
-  });
+  const outcome =
+    "active" in body.data
+      ? await setReaction({
+          userId: account.userId,
+          commentId: event.params.commentId,
+          ...body.data,
+        })
+      : await castVote({
+          userId: account.userId,
+          commentId: event.params.commentId,
+          kind: body.data.kind,
+        });
 
   if (!outcome.ok) {
     switch (outcome.reason) {

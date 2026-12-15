@@ -1,3 +1,4 @@
+import type { QuickKind } from "./reactions";
 /** Fields the game thread renders. Kept out of server contracts for the client bundle. */
 export type CommentVoteKind = "shame" | "slander";
 
@@ -6,6 +7,9 @@ export type GameCommentPhase = "before" | "after";
 export type GameCommentView = {
   id: string;
   parentCommentId?: string | null;
+  replyToCommentId: string | null;
+  gif: number | null;
+  reactions: { kind: QuickKind; count: number; mine: boolean }[];
   groupId: string;
   userId: string;
   authorName: string | null;
