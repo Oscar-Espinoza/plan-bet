@@ -3,6 +3,7 @@ import type {
   GameSchedule,
   GameSnapshot,
   GameStatus,
+  GameSummary,
   Sport,
   Team,
   TeamSlug,
@@ -101,6 +102,7 @@ export type SportsProvider = {
   refresh(input: {
     now: Date;
     cachedTeams: Partial<Record<TeamSlug, CachedTeamMetadata>>;
+    previousFixtures?: GameSummary[];
     cache?: ProviderCache;
   }): Promise<ProviderRefreshResult>;
   /**

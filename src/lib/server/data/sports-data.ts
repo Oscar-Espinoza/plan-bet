@@ -11,7 +11,10 @@ import { generateGames, getSnapshot, getTeam, teams } from "../domain/seed";
 import { seedConfiguredTeams } from "../db/seed";
 import { getDatabase, isDatabaseConfigured } from "../db/client";
 import { logEvent } from "../logger";
-import type { CachedTeamMetadata } from "../providers/contracts";
+import {
+  RESULT_RETENTION_DAYS,
+  type CachedTeamMetadata,
+} from "../providers/contracts";
 import { providerErrorCode } from "../providers/provider-error";
 import { getSportsProvider } from "../providers/registry";
 import { readBoardFromKv, readGameFromKv } from "./publish";
@@ -26,6 +29,7 @@ import {
   getStoredTeamMetadataBatch,
   persistSportsTeamData,
   readStoredSchedule,
+  readSupplementalGames,
   readStoredSnapshot,
   recordProviderDiagnostic,
 } from "./sports-repository";
@@ -146,6 +150,12 @@ async function performSportRefresh(
     const result = await provider.refresh({
       now,
       cachedTeams: await cachedMetadata(sport, now),
+      previousFixtures:
+        sport === "soccer"
+          ? await readSupplementalGames(
+              new Date(now.getTime() - RESULT_RETENTION_DAYS * 86400000),
+            )
+          : undefined,
       cache: {
         read: (key) => readCache(key, now),
         readStale: readCacheStale,
@@ -311,7 +321,7 @@ export async function getDashboardData(
   const entries = await Promise.all(
     teams.map(async (team) => {
       const schedule = await getTeamSchedule(team.slug, { now, requestId });
-      return [team.slug, { ...schedule, games: schedule.games.slice(0, 1) }];
+      return [team.slug, schedule];
     }),
   );
   return Object.fromEntries(entries) as DashboardData;

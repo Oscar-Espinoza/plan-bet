@@ -125,7 +125,7 @@ async function loadPublishModels(now: Date): Promise<{
     const schedule = gameScheduleSchema.parse(row.schedule);
     board[row.slug as TeamSlug] = {
       team: schedule.team,
-      games: schedule.games.slice(0, 1),
+      games: schedule.games,
       context: schedule.context,
       freshness: schedule.freshness,
     };

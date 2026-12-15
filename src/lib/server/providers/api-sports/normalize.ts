@@ -1,3 +1,5 @@
+import { soccerSlugs, type SoccerSlug } from "../team-feeds";
+import type { EspnMatch } from "../espn/soccer";
 import {
   gameScheduleSchema,
   gameSnapshotSchema,
@@ -25,10 +27,7 @@ export const API_SPORTS_ATTRIBUTION = {
 } as const;
 
 const TRACKED_SLUGS_BY_ID = new Map<number, TeamSlug>(
-  (["real-madrid", "barcelona"] as const).map((slug) => [
-    API_SPORTS_TEAM_IDS[slug],
-    slug,
-  ]),
+  soccerSlugs.map((slug) => [API_SPORTS_TEAM_IDS[slug], slug]),
 );
 
 /**
@@ -116,20 +115,15 @@ export type SupplementalFormSource = {
   sourceUrl: string;
 };
 
-function fixtureSnapshot(input: {
-  slug: "real-madrid" | "barcelona";
-  teamName: string;
-  fixture: ApiSportsFixture;
-  form: SupplementalFormSource;
-  fetchedAt: Date;
-}): ProviderSnapshot {
-  const { slug, fixture, fetchedAt, form } = input;
-  const teamId = API_SPORTS_TEAM_IDS[slug];
+function apiGame(
+  slug: SoccerSlug,
+  fixture: ApiSportsFixture,
+  fetchedAt: Date,
+): GameSummary {
   const homeTeamSlug = TRACKED_SLUGS_BY_ID.get(fixture.homeTeamId);
   const awayTeamSlug = TRACKED_SLUGS_BY_ID.get(fixture.awayTeamId);
   const routeId = `${providerGameId(fixture.id)}-${slug}`;
-  const observedAt = fetchedAt.toISOString();
-  const game: GameSummary = {
+  return {
     id: routeId,
     sport: "soccer",
     teamSlug: slug,
@@ -148,11 +142,26 @@ function fixtureSnapshot(input: {
     status: normalizeApiSportsStatus(fixture.status),
     result: toGameResult(fixture, fetchedAt),
   };
+}
+
+function fixtureSnapshot(input: {
+  game: GameSummary;
+  provider: "api-sports" | "espn";
+  id: string;
+  round?: string;
+  url: string;
+  teamName: string;
+  form: SupplementalFormSource;
+  fetchedAt: Date;
+}): ProviderSnapshot {
+  const { game, provider, form, fetchedAt } = input;
+  const { id: routeId, teamSlug: slug } = game;
+  const observedAt = fetchedAt.toISOString();
   const sourceIds = {
     schedule: `${routeId}-source-schedule`,
     form: `${routeId}-source-form`,
   };
-  const trackedIsHome = fixture.homeTeamId === teamId;
+  const trackedIsHome = game.homeTeamSlug === slug;
   const factPrefix = `${routeId}-fact`;
   const facts = [
     {
@@ -180,7 +189,7 @@ function fixtureSnapshot(input: {
     {
       id: `${factPrefix}-stage`,
       label: "Competition stage",
-      value: fixture.round ?? "Not provided",
+      value: input.round ?? "Not provided",
       sourceId: sourceIds.schedule,
       observedAt,
     },
@@ -239,12 +248,12 @@ function fixtureSnapshot(input: {
     sources: [
       {
         id: sourceIds.schedule,
-        name: "API-Football fixtures",
+        name: provider === "espn" ? "ESPN fixtures" : "API-Football fixtures",
         description:
           "Fixture time, competition, round, teams, status, venue and score.",
-        provider: API_SPORTS_PROVIDER,
-        operation: "fixtures_by_date",
-        url: "https://v3.football.api-sports.io/fixtures",
+        provider,
+        operation: provider === "espn" ? "team_schedule" : "fixtures_by_date",
+        url: input.url,
         observedAt,
       },
       {
@@ -261,17 +270,20 @@ function fixtureSnapshot(input: {
     evidenceFacts: facts,
     freshness: {
       mode: "live",
-      provider: API_SPORTS_PROVIDER,
+      provider,
       sourceObservedAt: observedAt,
       fetchedAt: observedAt,
       expiresAt: new Date(fetchedAt.getTime() + 60 * 60 * 1000).toISOString(),
-      attribution: API_SPORTS_ATTRIBUTION,
+      attribution:
+        provider === "espn"
+          ? { name: "ESPN", url: "https://www.espn.com/soccer/" }
+          : API_SPORTS_ATTRIBUTION,
     },
   });
   return {
-    provider: API_SPORTS_PROVIDER,
-    providerGameId: String(fixture.id),
-    canonicalGameId: providerGameId(fixture.id),
+    provider,
+    providerGameId: input.id,
+    canonicalGameId: provider + "-" + input.id,
     route: { id: routeId, teamSlug: slug },
     snapshot,
   };
@@ -303,12 +315,14 @@ function isUpcoming(game: GameSummary, now: Date) {
  * source for every match it covers, so no game is listed twice.
  */
 export function mergeSupplementalFixtures(input: {
-  slug: "real-madrid" | "barcelona";
+  slug: SoccerSlug;
   schedule: GameSchedule;
   snapshots: ProviderSnapshot[];
   /** Kickoffs of every match football-data returned, upcoming and recent. */
   knownKickoffs: string[];
   fixtures: readonly ApiSportsFixture[];
+  espn: EspnMatch[];
+  previous: GameSummary[];
   form: SupplementalFormSource;
   fetchedAt: Date;
 }): { schedule: GameSchedule; snapshots: ProviderSnapshot[] } {
@@ -325,19 +339,44 @@ export function mergeSupplementalFixtures(input: {
       Date.parse(fixture.kickoff) >= retainedFrom &&
       !matchFixture({ scheduledAt: fixture.kickoff }, known),
   );
-  if (!extra.length) {
-    return { schedule: input.schedule, snapshots: input.snapshots };
+  // Prefer the original source once a route exists, even when another
+  // provider starts listing the same game. IDs own wagers and discussions.
+  const prior = input.previous.map((game) => ({
+    kickoff: game.scheduledAt,
+    id: game.id,
+  }));
+  const candidates = [
+    ...input.espn.map((m) => ({ ...m, provider: "espn" as const })),
+    ...extra.map((f) => ({
+      id: String(f.id),
+      game: apiGame(input.slug, f, input.fetchedAt),
+      round: f.round,
+      url: "https://v3.football.api-sports.io/fixtures",
+      provider: API_SPORTS_PROVIDER as "api-sports",
+    })),
+  ];
+  const added: ProviderSnapshot[] = [];
+  for (const item of candidates) {
+    const game = item.game;
+    const priorMatch = matchFixture(game, prior);
+    if (
+      priorMatch &&
+      !priorMatch.id.startsWith(item.provider + "-" + item.id + "-")
+    )
+      continue;
+    if (matchFixture(game, known)) continue;
+    known.push({ kickoff: game.scheduledAt });
+    added.push(
+      fixtureSnapshot({
+        ...item,
+        teamName: input.schedule.team.name,
+        form: input.form,
+        fetchedAt: input.fetchedAt,
+      }),
+    );
   }
-
-  const added = extra.map((fixture) =>
-    fixtureSnapshot({
-      slug: input.slug,
-      teamName: input.schedule.team.name,
-      fixture,
-      form: input.form,
-      fetchedAt: input.fetchedAt,
-    }),
-  );
+  if (!added.length)
+    return { schedule: input.schedule, snapshots: input.snapshots };
   const upcoming = added
     .map((item) => item.snapshot.game)
     .filter((game) => isUpcoming(game, input.fetchedAt));

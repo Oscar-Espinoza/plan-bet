@@ -2435,6 +2435,12 @@ body {
   color: var(--club);
 }
 
+.game-competition {
+  color: var(--muted);
+  font: 500 12px var(--font-body);
+  overflow-wrap: anywhere;
+}
+
 .game-matchup-stacked {
   display: grid;
   min-width: 0;

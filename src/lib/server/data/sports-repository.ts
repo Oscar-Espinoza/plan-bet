@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { applyScheduleMode, applySnapshotMode } from "../domain/cache-policy";
 import {
@@ -65,6 +65,20 @@ function changedRows(result: unknown) {
   const meta = result.meta;
   if (!meta || typeof meta !== "object" || !("changes" in meta)) return 0;
   return typeof meta.changes === "number" ? meta.changes : 0;
+}
+
+// Keep the identity of a cup tie when it enters another feed's window.
+export async function readSupplementalGames(since: Date) {
+  const rows = await getDatabase()
+    .select({ game: games.summary })
+    .from(games)
+    .where(
+      and(
+        inArray(games.provider, ["api-sports", "espn"]),
+        gte(games.scheduledAt, since),
+      ),
+    );
+  return rows.map((row) => gameSummarySchema.parse(row.game));
 }
 
 export async function getStoredTeamMetadataBatch(slugs: readonly TeamSlug[]) {

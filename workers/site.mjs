@@ -14,7 +14,11 @@ export default {
       url.port = "";
       return new Response(null, {
         status: 301,
-        headers: { Location: url.href, "Cache-Control": "no-store" },
+        headers: {
+          Location: url.href,
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        },
       });
     }
     return app.fetch(request, env, context);

@@ -1,4 +1,10 @@
 import {
+  soccerSlugs,
+  indexTeams,
+  teamFeeds,
+  type SoccerSlug,
+} from "../team-feeds";
+import {
   gameScheduleSchema,
   gameSnapshotSchema,
   gameStatusSchema,
@@ -29,10 +35,10 @@ export const FOOTBALL_DATA_ATTRIBUTION = {
   url: "https://www.football-data.org/",
 } as const;
 
-export const SOCCER_PROVIDER_IDS = {
-  "real-madrid": 86,
-  barcelona: 81,
-} as const satisfies Record<"real-madrid" | "barcelona", number>;
+export const SOCCER_PROVIDER_IDS = indexTeams(
+  soccerSlugs,
+  (s) => teamFeeds[s].footballData,
+);
 
 const TRACKED_SLUGS_BY_ID = new Map<number, TeamSlug>(
   Object.entries(SOCCER_PROVIDER_IDS).map(([slug, id]) => [
@@ -59,10 +65,7 @@ function canonicalGameId(id: number, slug: TeamSlug) {
   return `${providerGameId(id)}-${slug}`;
 }
 
-function normalizeTeam(
-  slug: "real-madrid" | "barcelona",
-  raw: FootballDataTeam,
-): Team {
+function normalizeTeam(slug: SoccerSlug, raw: FootballDataTeam): Team {
   const configured = getTeam(slug)!;
   return teamSchema.parse({
     ...configured,
@@ -135,7 +138,7 @@ export type NormalizedSoccerTeamData = {
 };
 
 export function normalizeSoccerTeamData(input: {
-  slug: "real-madrid" | "barcelona";
+  slug: SoccerSlug;
   team: FootballDataTeam;
   upcoming: FootballDataMatch[];
   recent: FootballDataMatch[];

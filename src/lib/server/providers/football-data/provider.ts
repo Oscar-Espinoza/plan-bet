@@ -1,4 +1,5 @@
-import type { TeamSlug } from "../../domain/contracts";
+import { espnFixtures, type EspnMatch } from "../espn/soccer";
+import type { GameSummary, TeamSlug } from "../../domain/contracts";
 import type {
   CachedTeamMetadata,
   ProviderCache,
@@ -79,6 +80,7 @@ export class FootballDataProvider implements SportsProvider {
     now: Date;
     cachedTeams: Partial<Record<TeamSlug, CachedTeamMetadata>>;
     cache?: ProviderCache;
+    previousFixtures?: GameSummary[];
   }) {
     const client = new FootballDataClient();
     const standings = await client.getLaLigaStandings();
@@ -125,6 +127,40 @@ export class FootballDataProvider implements SportsProvider {
         const lastFinished = recent.matches
           .filter((match) => match.status === "FINISHED")
           .sort((a, b) => b.utcDate.localeCompare(a.utcDate))[0];
+        const previous = (input.previousFixtures ?? []).filter(
+          (g) =>
+            g.teamSlug === slug ||
+            g.homeTeamSlug === slug ||
+            g.awayTeamSlug === slug,
+        );
+        let espn: EspnMatch[] = [];
+        try {
+          espn = await espnFixtures(slug, input.now, previous);
+          diagnostics.push({
+            provider: "espn",
+            operation: "team_schedule",
+            status: "succeeded",
+          });
+        } catch (error) {
+          const code = providerErrorCode(error);
+          diagnostics.push({
+            provider: "espn",
+            operation: "team_schedule",
+            status: "failed",
+            code: code === "persistence_error" ? "unavailable" : code,
+          });
+          // Do not erase a still-upcoming cup tie if the team feed is down.
+          if (
+            previous.some(
+              (g) =>
+                g.id.startsWith("espn-") &&
+                (g.status === "live" ||
+                  (g.status === "scheduled" &&
+                    Date.parse(g.scheduledAt) >= input.now.getTime())),
+            )
+          )
+            throw error;
+        }
         const normalized = safeMerge(diagnostics, footballData, {
           slug,
           schedule: footballData.schedule,
@@ -133,6 +169,8 @@ export class FootballDataProvider implements SportsProvider {
             (match) => match.utcDate,
           ),
           fixtures: supplemental,
+          espn,
+          previous,
           form: {
             recentForm:
               footballData.schedule.context.kind === "soccer"

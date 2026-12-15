@@ -158,7 +158,7 @@ export class MlbStatsClient {
         season: String(input.season),
         startDate: input.startDate,
         endDate: input.endDate,
-        gameTypes: "R,F,D,L,W",
+        gameTypes: "S,E,R,F,D,L,W",
         hydrate: "team,venue,probablePitcher",
       },
     );

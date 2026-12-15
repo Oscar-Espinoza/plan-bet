@@ -119,7 +119,7 @@ export function cacheKey({
     )
     .join("&");
   const path = `${url.pathname}${query ? `?${query}` : ""}`;
-  return `https://cache.matchday.internal/v${encodeURIComponent(version)}/${encodeURIComponent(locale)}/${encodeURIComponent(zone)}/${encodeURIComponent(sport)}${path}`;
+  return `https://cache.matchday.internal/${encodeURIComponent(url.hostname)}/v${encodeURIComponent(version)}/${encodeURIComponent(locale)}/${encodeURIComponent(zone)}/${encodeURIComponent(sport)}${path}`;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { baseballSlugs, indexTeams, teamFeeds } from "../team-feeds";
 import { mlbTeamLogoUrl } from "../../../shared/team-logos";
 import {
   gameScheduleSchema,
@@ -34,16 +35,14 @@ export const MLB_STATS_ATTRIBUTION = {
 } as const;
 export const BASEBALL_SAVANT_PROVIDER = "baseball-savant";
 
-export const MLB_PROVIDER_IDS = {
-  "new-york-yankees": 147,
-  "boston-red-sox": 111,
-} as const satisfies Record<"new-york-yankees" | "boston-red-sox", number>;
-
-export const MLB_SAVANT_CODES = {
-  "new-york-yankees": "NYY",
-  "boston-red-sox": "BOS",
-} as const;
-
+export const MLB_PROVIDER_IDS = indexTeams(
+  baseballSlugs,
+  (s) => teamFeeds[s].mlb,
+);
+export const MLB_SAVANT_CODES = indexTeams(
+  baseballSlugs,
+  (s) => teamFeeds[s].savant,
+);
 type BaseballSlug = keyof typeof MLB_PROVIDER_IDS;
 
 const TRACKED_SLUGS_BY_ID = new Map<number, TeamSlug>(
@@ -338,6 +337,11 @@ export function normalizeBaseballTeamData(input: {
     );
     const context: BaseballContext = {
       ...baseContext,
+      // Spring/exhibition and next season's games have no current league record.
+      ...(["S", "E"].includes(raw.gameType) ||
+      Number(raw.season) !== input.fetchedAt.getUTCFullYear()
+        ? { divisionRank: undefined, record: undefined, lastTen: undefined }
+        : {}),
       probablePitchers,
       statcast:
         trackedStatcast || opponentStatcast

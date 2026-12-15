@@ -60,11 +60,15 @@ function buildSocialProviders() {
   const providers: NonNullable<
     Parameters<typeof betterAuth>[0]["socialProviders"]
   > = {};
+  // The old host forwards the original callback path and query to this
+  // Worker. Better Auth uses this same URI for authorization and exchange.
+  const callbackOrigin = envString("OAUTH_CALLBACK_ORIGIN") || siteBaseUrl();
   const githubId = envString("AUTH_GITHUB_ID");
   const githubSecret = envString("AUTH_GITHUB_SECRET");
   if (githubId && githubSecret) {
     providers.github = {
       clientId: githubId,
+      redirectURI: callbackOrigin + "/api/auth/callback/github",
       clientSecret: githubSecret,
       mapProfileToUser: (profile) => ({
         name: profileDisplayName(profile),
@@ -76,6 +80,7 @@ function buildSocialProviders() {
   if (googleId && googleSecret) {
     providers.google = {
       clientId: googleId,
+      redirectURI: callbackOrigin + "/api/auth/callback/google",
       clientSecret: googleSecret,
       mapProfileToUser: (profile) => ({
         name: profileDisplayName(profile),

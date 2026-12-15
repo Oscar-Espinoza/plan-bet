@@ -181,10 +181,9 @@
   const nextUp = $derived(scheduledGames[0]);
 
   const freshness = $derived.by(() => {
-    const stamps = [
-      sport !== "baseball" && data["real-madrid"].freshness,
-      sport !== "soccer" && data["new-york-yankees"].freshness,
-    ].filter((stamp) => stamp !== false);
+    const stamps = Object.values(data)
+      .filter((s) => sport === "all" || s.team.sport === sport)
+      .map((s) => s.freshness);
     return stamps.filter(
       (stamp, index) =>
         stamps.findIndex((other) => other.mode === stamp.mode) === index,
@@ -334,6 +333,9 @@
                   /><small>{i18n.t(group.label)}</small>
                 </div>
                 <div class="game-opponent game-matchup-stacked">
+                  <small class="game-competition"
+                    >{i18n.t(game.competition)}</small
+                  >
                   <span class="game-team">
                     <TeamLogo src={gameTeamLogo(game, "home")} />
                     <span>{game.homeTeam}</span>
