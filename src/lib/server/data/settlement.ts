@@ -1,6 +1,6 @@
 import { env, waitUntil } from "cloudflare:workers";
 import { and, asc, eq, gt, inArray, isNull, lte, not, or } from "drizzle-orm";
-import { gameSummarySchema, type Sport } from "../domain/contracts";
+import { gameSummarySchema } from "../domain/contracts";
 import { logEvent } from "../logger";
 import {
   gradeSelection,
@@ -11,7 +11,7 @@ import { getDatabase } from "../db/client";
 import { creditEntries, games, wagers } from "../db/schema";
 import { TERMINAL_STATUSES } from "../providers/contracts";
 import { providerErrorCode } from "../providers/provider-error";
-import { getSportsProvider } from "../providers/registry";
+import { getGameUpdateSources } from "../providers/registry";
 import {
   notifyGroupSettlements,
   type SettledGroupWager,
@@ -26,14 +26,13 @@ import {
 const DEFAULT_SETTLEMENT_LIMIT = 200;
 const MAX_SETTLEMENT_PAGES = 5;
 const RECONCILE_LIMIT = 50;
-const SPORTS: Sport[] = ["soccer", "baseball"];
 
 const isTerminal = inArray(games.status, [...TERMINAL_STATUSES]);
 
 async function reconcileOpenFixtures(requestId: string, now: Date) {
   const database = getDatabase();
-  for (const sport of SPORTS) {
-    const provider = getSportsProvider(sport);
+  for (const provider of getGameUpdateSources()) {
+    const sport = provider.sport;
     if (!provider.isConfigured()) continue;
     const startedAt = Date.now();
     try {

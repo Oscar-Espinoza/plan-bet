@@ -291,6 +291,23 @@ export class ApiSportsClient {
   }
 
   /**
+   * One fixture by id, whatever its date. The free plan rejects the batch
+   * `ids=` form but serves the singular `id=`, so settlement asks one by one.
+   */
+  async getFixtureById(
+    fixtureId: number,
+  ): Promise<ApiSportsFixture | undefined> {
+    const fixtures = await this.request(
+      "soccer",
+      "fixture_by_id",
+      "/fixtures",
+      footballFixturesSchema,
+      { id: String(fixtureId) },
+    );
+    return fixtures.find((fixture) => fixture.id === fixtureId);
+  }
+
+  /**
    * Missing players for one fixture, with the reason. Football only, and only
    * reachable while the fixture itself is inside the free plan's ±1 day window.
    */

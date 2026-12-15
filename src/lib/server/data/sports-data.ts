@@ -16,6 +16,11 @@ import { providerErrorCode } from "../providers/provider-error";
 import { getSportsProvider } from "../providers/registry";
 import { readBoardFromKv, readGameFromKv } from "./publish";
 import {
+  readCache,
+  readCacheStale,
+  writeCache,
+} from "./fixture-context-repository";
+import {
   acquireRefreshLease,
   completeRefreshLease,
   getStoredTeamMetadataBatch,
@@ -141,6 +146,11 @@ async function performSportRefresh(
     const result = await provider.refresh({
       now,
       cachedTeams: await cachedMetadata(sport, now),
+      cache: {
+        read: (key) => readCache(key, now),
+        readStale: readCacheStale,
+        write: (entry) => writeCache(entry, now),
+      },
     });
     const failures = [...result.failures];
     let refreshed = 0;

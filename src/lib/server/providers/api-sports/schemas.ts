@@ -47,11 +47,33 @@ export type ApiSportsFixture = {
   homeTeam: string;
   awayTeamId: number;
   awayTeam: string;
+  /**
+   * Football only, and optional so rows cached before these fields existed
+   * still read. Enough to list a cup tie the schedule provider doesn't carry
+   * and to settle it: venue, round, crests and the score.
+   */
+  venue?: string;
+  round?: string;
+  homeLogo?: string;
+  awayLogo?: string;
+  /** Goals at the final whistle, extra time included and penalties not. */
+  goals?: ScorePair;
 };
+
+export type ScorePair = { home: number | null; away: number | null };
 
 const teamRefSchema = z.object({
   id: z.number().int().positive(),
   name: z.string().min(1),
+});
+
+const footballTeamRefSchema = teamRefSchema.extend({
+  logo: z.url().nullish(),
+});
+
+const scorePairSchema = z.object({
+  home: z.number().int().nonnegative().nullable(),
+  away: z.number().int().nonnegative().nullable(),
 });
 
 export const footballFixtureSchema = z
@@ -60,11 +82,19 @@ export const footballFixtureSchema = z
       id: z.number().int().positive(),
       date: z.iso.datetime({ offset: true }),
       status: z.object({ short: z.string().min(1) }),
+      venue: z.object({ name: z.string().min(1).nullish() }).nullish(),
     }),
-    league: z.object({ name: z.string().min(1) }),
-    teams: z.object({ home: teamRefSchema, away: teamRefSchema }),
+    league: z.object({
+      name: z.string().min(1),
+      round: z.string().min(1).nullish(),
+    }),
+    teams: z.object({
+      home: footballTeamRefSchema,
+      away: footballTeamRefSchema,
+    }),
+    goals: scorePairSchema.nullish(),
   })
-  .transform(({ fixture, league, teams }): ApiSportsFixture => ({
+  .transform(({ fixture, league, teams, goals }): ApiSportsFixture => ({
     id: fixture.id,
     kickoff: new Date(fixture.date).toISOString(),
     status: fixture.status.short,
@@ -73,6 +103,11 @@ export const footballFixtureSchema = z
     homeTeam: teams.home.name,
     awayTeamId: teams.away.id,
     awayTeam: teams.away.name,
+    venue: fixture.venue?.name ?? undefined,
+    round: league.round ?? undefined,
+    homeLogo: teams.home.logo ?? undefined,
+    awayLogo: teams.away.logo ?? undefined,
+    goals: goals ?? undefined,
   }));
 
 export const baseballGameSchema = z

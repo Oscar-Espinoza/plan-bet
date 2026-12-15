@@ -31,6 +31,8 @@ const LEASE_TIMEOUT_MS = 2 * 60 * 1000;
 const METADATA_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type ProviderSnapshot = {
+  /** Set when the game is stored under a provider other than the bundle's. */
+  provider?: string;
   providerGameId: string;
   canonicalGameId: string;
   route: {
@@ -282,7 +284,7 @@ export async function persistSportsTeamData(input: {
     const gameValues = {
       canonicalId: item.canonicalGameId,
       sport: game.sport,
-      provider: input.bundle.provider,
+      provider: item.provider ?? input.bundle.provider,
       externalId: item.providerGameId,
       summary: game,
       scheduledAt: new Date(game.scheduledAt),

@@ -1,9 +1,14 @@
 import type { TeamSlug } from "../../domain/contracts";
 import type {
   CachedTeamMetadata,
+  ProviderCache,
+  ProviderDiagnostic,
   ProviderRefreshFailure,
   SportsProvider,
 } from "../contracts";
+import { mergeSupplementalFixtures } from "../api-sports/normalize";
+import { loadTrackedSoccerFixtures } from "../api-sports/supplemental";
+import type { ApiSportsFixture } from "../api-sports/schemas";
 import { FootballDataClient } from "./client";
 import {
   FOOTBALL_DATA_PROVIDER,
@@ -50,11 +55,23 @@ export class FootballDataProvider implements SportsProvider {
   async refresh(input: {
     now: Date;
     cachedTeams: Partial<Record<TeamSlug, CachedTeamMetadata>>;
+    cache?: ProviderCache;
   }) {
     const client = new FootballDataClient();
     const standings = await client.getLaLigaStandings();
     const bundles = [];
     const failures: ProviderRefreshFailure[] = [];
+    // football-data's plan carries La Liga and the Champions League only;
+    // cups, the Supercopa and friendlies come from API-Sports' date window.
+    let supplemental: ApiSportsFixture[] = [];
+    let diagnostics: ProviderDiagnostic[] = [];
+    if (input.cache) {
+      ({ fixtures: supplemental, diagnostics } =
+        await loadTrackedSoccerFixtures({
+          cache: input.cache,
+          now: input.now,
+        }));
+    }
 
     for (const slug of this.teamSlugs) {
       try {
@@ -74,12 +91,33 @@ export class FootballDataProvider implements SportsProvider {
             limit: "20",
           }),
         ]);
-        const normalized = normalizeSoccerTeamData({
+        const footballData = normalizeSoccerTeamData({
           slug,
           team,
           upcoming: upcoming.matches,
           recent: recent.matches,
           standings,
+          fetchedAt: input.now,
+        });
+        const lastFinished = recent.matches
+          .filter((match) => match.status === "FINISHED")
+          .sort((a, b) => b.utcDate.localeCompare(a.utcDate))[0];
+        const normalized = mergeSupplementalFixtures({
+          slug,
+          schedule: footballData.schedule,
+          snapshots: footballData.snapshots,
+          knownKickoffs: [...upcoming.matches, ...recent.matches].map(
+            (match) => match.utcDate,
+          ),
+          fixtures: supplemental,
+          form: {
+            recentForm:
+              footballData.schedule.context.kind === "soccer"
+                ? footballData.schedule.context.recentForm
+                : [],
+            observedAt: lastFinished?.lastUpdated ?? input.now.toISOString(),
+            sourceUrl: `https://api.football-data.org/v4/teams/${providerId}/matches`,
+          },
           fetchedAt: input.now,
         });
         bundles.push({
@@ -95,7 +133,7 @@ export class FootballDataProvider implements SportsProvider {
       }
     }
 
-    return { bundles, failures };
+    return { bundles, failures, diagnostics };
   }
 
   async fetchGameUpdates(input: { providerGameIds: string[]; now: Date }) {

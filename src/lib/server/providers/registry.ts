@@ -6,6 +6,7 @@ import { MlbSportsProvider } from "./mlb-stats/provider";
 import { isApiFootballConfigured } from "./apifootball/provider";
 import { isBigBallsConfigured } from "./bigballs/provider";
 import { isOpenAiConfigured } from "./openai/client";
+import { apiSportsGameUpdates } from "./api-sports/supplemental";
 
 const providers = {
   soccer: new FootballDataProvider(),
@@ -14,6 +15,18 @@ const providers = {
 
 export function getSportsProvider(sport: Sport): SportsProvider {
   return providers[sport];
+}
+
+/**
+ * Every provider a stored game can belong to, for settlement's by-id
+ * reconciliation: each sport's schedule provider plus API-Sports, which
+ * supplies the soccer fixtures football-data's plan leaves out.
+ */
+export function getGameUpdateSources(): Pick<
+  SportsProvider,
+  "provider" | "sport" | "isConfigured" | "fetchGameUpdates"
+>[] {
+  return [providers.soccer, apiSportsGameUpdates, providers.baseball];
 }
 
 export function getProviderHealthDefinitions() {

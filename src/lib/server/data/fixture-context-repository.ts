@@ -36,6 +36,22 @@ export async function readCache(key: CacheKey, now = new Date()) {
   return row?.payload;
 }
 
+/** The row whatever its age: last-known-good once the vendor stops answering. */
+export async function readCacheStale(key: CacheKey) {
+  const [row] = await getDatabase()
+    .select({ payload: providerCache.payload })
+    .from(providerCache)
+    .where(
+      and(
+        eq(providerCache.provider, key.provider),
+        eq(providerCache.kind, key.kind),
+        eq(providerCache.scope, key.scope),
+      ),
+    )
+    .limit(1);
+  return row?.payload;
+}
+
 export async function writeCache(
   input: CacheKey & { payload: unknown; ttlMs: number },
   now = new Date(),

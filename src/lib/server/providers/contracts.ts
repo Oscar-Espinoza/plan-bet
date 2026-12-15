@@ -17,6 +17,11 @@ export type CachedTeamMetadata = {
 };
 
 export type ProviderSnapshot = {
+  /**
+   * The provider this game is stored and reconciled under, when it differs
+   * from the bundle's (a cup tie a supplemental provider supplied).
+   */
+  provider?: string;
   providerGameId: string;
   canonicalGameId: string;
   route: {
@@ -67,6 +72,25 @@ export type ProviderRefreshResult = {
   diagnostics?: ProviderDiagnostic[];
 };
 
+export type ProviderCacheKey = {
+  provider: string;
+  kind: string;
+  scope: string;
+};
+
+/**
+ * `provider_cache`, handed in by the service so an adapter can spend a
+ * rate-limited quota once per TTL without importing the data layer. `readStale`
+ * returns an expired row too: last-known-good for when the vendor is down.
+ */
+export type ProviderCache = {
+  read(key: ProviderCacheKey): Promise<unknown>;
+  readStale(key: ProviderCacheKey): Promise<unknown>;
+  write(
+    input: ProviderCacheKey & { payload: unknown; ttlMs: number },
+  ): Promise<void>;
+};
+
 export type SportsProvider = {
   readonly sport: Sport;
   readonly provider: string;
@@ -77,6 +101,7 @@ export type SportsProvider = {
   refresh(input: {
     now: Date;
     cachedTeams: Partial<Record<TeamSlug, CachedTeamMetadata>>;
+    cache?: ProviderCache;
   }): Promise<ProviderRefreshResult>;
   /**
    * Re-reads specific games by provider game ID, independent of the team
