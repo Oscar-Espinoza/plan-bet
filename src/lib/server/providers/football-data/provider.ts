@@ -41,6 +41,29 @@ function cachedProviderTeam(
   };
 }
 
+/**
+ * The supplemental fixtures are extra: a bad one is a diagnostic and the
+ * team keeps its football-data schedule, never a failed team refresh.
+ */
+function safeMerge(
+  diagnostics: ProviderDiagnostic[],
+  fallback: ReturnType<typeof normalizeSoccerTeamData>,
+  input: Parameters<typeof mergeSupplementalFixtures>[0],
+) {
+  try {
+    return mergeSupplementalFixtures(input);
+  } catch (error) {
+    diagnostics.push({
+      provider: "api-sports",
+      operation: "supplemental_merge",
+      status: "failed",
+      code: "invalid_payload",
+      message: error instanceof Error ? error.name : "merge failed",
+    });
+    return fallback;
+  }
+}
+
 export class FootballDataProvider implements SportsProvider {
   readonly sport = "soccer" as const;
   readonly provider = FOOTBALL_DATA_PROVIDER;
@@ -102,7 +125,7 @@ export class FootballDataProvider implements SportsProvider {
         const lastFinished = recent.matches
           .filter((match) => match.status === "FINISHED")
           .sort((a, b) => b.utcDate.localeCompare(a.utcDate))[0];
-        const normalized = mergeSupplementalFixtures({
+        const normalized = safeMerge(diagnostics, footballData, {
           slug,
           schedule: footballData.schedule,
           snapshots: footballData.snapshots,

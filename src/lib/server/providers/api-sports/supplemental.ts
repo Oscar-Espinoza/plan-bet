@@ -1,14 +1,57 @@
-import type { ProviderCache, ProviderDiagnostic } from "../contracts";
+import {
+  TERMINAL_STATUSES,
+  type ProviderCache,
+  type ProviderDiagnostic,
+  type ProviderGameUpdate,
+} from "../contracts";
 import { providerErrorCode } from "../provider-error";
 import { ApiSportsClient, isApiSportsConfigured } from "./client";
-import { API_SPORTS_PROVIDER, TRACKED_SOCCER_IDS } from "./normalize";
-import type { ApiSportsFixture } from "./schemas";
-import { normalizeApiSportsGameUpdate } from "./normalize";
-import type { ProviderGameUpdate } from "../contracts";
+import {
+  API_SPORTS_PROVIDER,
+  normalizeApiSportsGameUpdate,
+  normalizeApiSportsStatus,
+  TRACKED_SOCCER_IDS,
+} from "./normalize";
+import { apiSportsFixtureRowsSchema, type ApiSportsFixture } from "./schemas";
 
-const HOUR_MS = 60 * 60 * 1000;
-const MAX_RECONCILE_PER_RUN = 4;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
+const MAX_RECONCILE_PER_RUN = 4;
+// A match is treated as possibly in play from kickoff until this long after.
+const MATCH_WINDOW_MS = 4 * HOUR_MS;
+const IN_PLAY_TTL_MS = 20 * MINUTE_MS;
+
+/**
+ * A day's rows must not outlive the next change they can't see: they expire
+ * at the next tracked kickoff, and every 20 minutes while a tracked match may
+ * be in play, so an hourly refresh never re-persists a pre-match or live
+ * status over a final. Costs a few extra requests on a matchday only.
+ */
+function ttlFor(
+  fixtures: readonly ApiSportsFixture[],
+  now: Date,
+  base: number,
+) {
+  let ttl = base;
+  for (const fixture of fixtures) {
+    if (TERMINAL_STATUSES.includes(normalizeApiSportsStatus(fixture.status))) {
+      continue;
+    }
+    const untilKickoff = Date.parse(fixture.kickoff) - now.getTime();
+    if (untilKickoff > 0)
+      ttl = Math.min(ttl, Math.max(untilKickoff, 5 * MINUTE_MS));
+    else if (-untilKickoff < MATCH_WINDOW_MS)
+      ttl = Math.min(ttl, IN_PLAY_TTL_MS);
+  }
+  return ttl;
+}
+
+/** A cached row this build can't read is a miss, never a crash downstream. */
+function readRows(payload: unknown): ApiSportsFixture[] | undefined {
+  const parsed = apiSportsFixtureRowsSchema.safeParse(payload);
+  return parsed.success ? parsed.data : undefined;
+}
 
 /**
  * The free plan serves fixtures by date for yesterday, today and tomorrow
@@ -50,9 +93,8 @@ export async function loadTrackedSoccerFixtures(input: {
       kind: "tracked_fixtures",
       scope: `soccer:${date}`,
     };
-    const hit = (await input.cache.read(key).catch(() => undefined)) as
-      ApiSportsFixture[] | undefined;
-    if (Array.isArray(hit)) {
+    const hit = readRows(await input.cache.read(key).catch(() => undefined));
+    if (hit) {
       fixtures.push(...hit);
       continue;
     }
@@ -63,7 +105,11 @@ export async function loadTrackedSoccerFixtures(input: {
           TRACKED_SOCCER_IDS.has(fixture.homeTeamId) ||
           TRACKED_SOCCER_IDS.has(fixture.awayTeamId),
       );
-      await input.cache.write({ ...key, payload: tracked, ttlMs: day.ttlMs });
+      await input.cache.write({
+        ...key,
+        payload: tracked,
+        ttlMs: ttlFor(tracked, input.now, day.ttlMs),
+      });
       fixtures.push(...tracked);
       diagnostics.push({
         provider: API_SPORTS_PROVIDER,
@@ -72,10 +118,10 @@ export async function loadTrackedSoccerFixtures(input: {
       });
     } catch (error) {
       const code = providerErrorCode(error);
-      const stale = (await input.cache
-        .readStale(key)
-        .catch(() => undefined)) as ApiSportsFixture[] | undefined;
-      if (Array.isArray(stale)) fixtures.push(...stale);
+      const stale = readRows(
+        await input.cache.readStale(key).catch(() => undefined),
+      );
+      if (stale) fixtures.push(...stale);
       diagnostics.push({
         provider: API_SPORTS_PROVIDER,
         operation: "supplemental_fixtures",
@@ -107,8 +153,10 @@ export const apiSportsGameUpdates = {
     const updates: ProviderGameUpdate[] = [];
     let lastError: unknown;
     for (const id of ids) {
+      const fixtureId = Number(id);
+      if (!Number.isInteger(fixtureId) || fixtureId <= 0) continue;
       try {
-        const fixture = await client.getFixtureById(Number(id));
+        const fixture = await client.getFixtureById(fixtureId);
         if (fixture) {
           updates.push(normalizeApiSportsGameUpdate(fixture, input.now));
         }

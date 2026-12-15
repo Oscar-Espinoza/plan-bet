@@ -13,6 +13,7 @@ import {
   type ProviderGameUpdate,
   type ProviderSnapshot,
 } from "../contracts";
+import { getTeam } from "../../domain/seed";
 import { matchFixture } from "./match";
 import type { ApiSportsFixture } from "./schemas";
 import { API_SPORTS_TEAM_IDS } from "./teams";
@@ -29,6 +30,13 @@ const TRACKED_SLUGS_BY_ID = new Map<number, TeamSlug>(
     slug,
   ]),
 );
+
+/**
+ * API-Sports' ids for the competitions football-data's plan carries (La Liga,
+ * Champions League). football-data stays their one source, so a fixture in
+ * either is never added from here, whatever its kickoff or status.
+ */
+const FOOTBALL_DATA_LEAGUE_IDS = new Set([140, 2]);
 
 /** Football ids of the clubs the board follows, for filtering a day's pull. */
 export const TRACKED_SOCCER_IDS = new Set(TRACKED_SLUGS_BY_ID.keys());
@@ -77,6 +85,13 @@ function toGameResult(
   };
 }
 
+/** "TBD": the date is set, the kickoff time is a placeholder. */
+function startTime(fixture: ApiSportsFixture) {
+  return fixture.status.toUpperCase() === "TBD"
+    ? { startTimeTbd: true, scheduledDate: fixture.kickoff.slice(0, 10) }
+    : {};
+}
+
 function providerGameId(id: number) {
   return `${API_SPORTS_PROVIDER}-${id}`;
 }
@@ -89,6 +104,7 @@ export function normalizeApiSportsGameUpdate(
     canonicalGameId: providerGameId(fixture.id),
     status: normalizeApiSportsStatus(fixture.status),
     scheduledAt: fixture.kickoff,
+    ...startTime(fixture),
     result: toGameResult(fixture, fetchedAt),
   };
 }
@@ -118,14 +134,16 @@ function fixtureSnapshot(input: {
     sport: "soccer",
     teamSlug: slug,
     competition: fixture.league,
-    // The tracked side keeps the board's own name; the opponent is as sent.
-    homeTeam: homeTeamSlug === slug ? input.teamName : fixture.homeTeam,
-    awayTeam: awayTeamSlug === slug ? input.teamName : fixture.awayTeam,
+    // Tracked clubs keep the board's own names (so a cup Clásico reads the
+    // same from either route); the opponent is as sent.
+    homeTeam: homeTeamSlug ? getTeam(homeTeamSlug)!.name : fixture.homeTeam,
+    awayTeam: awayTeamSlug ? getTeam(awayTeamSlug)!.name : fixture.awayTeam,
     homeTeamCrestUrl: fixture.homeLogo,
     awayTeamCrestUrl: fixture.awayLogo,
     homeTeamSlug,
     awayTeamSlug,
     scheduledAt: fixture.kickoff,
+    ...startTime(fixture),
     venue: fixture.venue,
     status: normalizeApiSportsStatus(fixture.status),
     result: toGameResult(fixture, fetchedAt),
@@ -260,6 +278,23 @@ function fixtureSnapshot(input: {
 }
 
 const UPCOMING: readonly GameStatus[] = ["scheduled", "live", "postponed"];
+// A kickoff can slip a little without the vendor saying so yet.
+const LATE_KICKOFF_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Whether a supplemental game belongs in the team's upcoming list. The date
+ * window reaches back to yesterday, so a game that was due earlier and is
+ * neither live nor finished (postponed, suspended, never updated) is kept as
+ * a snapshot for settlement but never takes the board's next-match slot.
+ */
+function isUpcoming(game: GameSummary, now: Date) {
+  if (game.status === "live") return true;
+  const kickoff = Date.parse(game.scheduledAt);
+  if (game.status === "scheduled") {
+    return kickoff >= now.getTime() - LATE_KICKOFF_MS;
+  }
+  return game.status === "postponed" && kickoff >= now.getTime();
+}
 
 /**
  * Adds the fixtures football-data's plan doesn't carry (cups, Supercopa,
@@ -286,6 +321,7 @@ export function mergeSupplementalFixtures(input: {
   ].filter(
     (fixture) =>
       (fixture.homeTeamId === teamId || fixture.awayTeamId === teamId) &&
+      !(fixture.leagueId && FOOTBALL_DATA_LEAGUE_IDS.has(fixture.leagueId)) &&
       Date.parse(fixture.kickoff) >= retainedFrom &&
       !matchFixture({ scheduledAt: fixture.kickoff }, known),
   );
@@ -304,7 +340,7 @@ export function mergeSupplementalFixtures(input: {
   );
   const upcoming = added
     .map((item) => item.snapshot.game)
-    .filter((game) => UPCOMING.includes(game.status));
+    .filter((game) => isUpcoming(game, input.fetchedAt));
   const games = [...input.schedule.games, ...upcoming]
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
     .slice(0, 5);

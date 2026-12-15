@@ -52,6 +52,7 @@ export type ApiSportsFixture = {
    * still read. Enough to list a cup tie the schedule provider doesn't carry
    * and to settle it: venue, round, crests and the score.
    */
+  leagueId?: number;
   venue?: string;
   round?: string;
   homeLogo?: string;
@@ -67,13 +68,38 @@ const teamRefSchema = z.object({
   name: z.string().min(1),
 });
 
+// One unrelated fixture's empty string must not fail a worldwide day's pull,
+// so the optional display fields degrade to absent instead of throwing.
+const optionalText = z
+  .string()
+  .nullish()
+  .transform((value) => value?.trim() || undefined);
+const optionalHttpsUrl = z
+  .string()
+  .nullish()
+  .transform((value) =>
+    value && value.startsWith("https://") && URL.canParse(value)
+      ? value
+      : undefined,
+  );
+
 const footballTeamRefSchema = teamRefSchema.extend({
-  logo: z.url().nullish(),
+  logo: optionalHttpsUrl,
 });
 
 const scorePairSchema = z.object({
-  home: z.number().int().nonnegative().nullable(),
-  away: z.number().int().nonnegative().nullable(),
+  home: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullish()
+    .transform((v) => v ?? null),
+  away: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullish()
+    .transform((v) => v ?? null),
 });
 
 export const footballFixtureSchema = z
@@ -82,11 +108,12 @@ export const footballFixtureSchema = z
       id: z.number().int().positive(),
       date: z.iso.datetime({ offset: true }),
       status: z.object({ short: z.string().min(1) }),
-      venue: z.object({ name: z.string().min(1).nullish() }).nullish(),
+      venue: z.object({ name: optionalText }).nullish(),
     }),
     league: z.object({
+      id: z.number().int().positive().nullish(),
       name: z.string().min(1),
-      round: z.string().min(1).nullish(),
+      round: optionalText,
     }),
     teams: z.object({
       home: footballTeamRefSchema,
@@ -103,12 +130,42 @@ export const footballFixtureSchema = z
     homeTeam: teams.home.name,
     awayTeamId: teams.away.id,
     awayTeam: teams.away.name,
-    venue: fixture.venue?.name ?? undefined,
-    round: league.round ?? undefined,
-    homeLogo: teams.home.logo ?? undefined,
-    awayLogo: teams.away.logo ?? undefined,
+    leagueId: league.id ?? undefined,
+    venue: fixture.venue?.name,
+    round: league.round,
+    homeLogo: teams.home.logo,
+    awayLogo: teams.away.logo,
     goals: goals ?? undefined,
   }));
+
+/**
+ * The flat shape as this build caches it in `provider_cache`. A cached row is
+ * re-checked against it, so a row from an older build or a corrupted payload
+ * reads as a miss instead of reaching normalization.
+ */
+export const apiSportsFixtureRowsSchema = z.array(
+  z.object({
+    id: z.number().int().positive(),
+    kickoff: z.iso.datetime(),
+    status: z.string().min(1),
+    league: z.string().min(1),
+    homeTeamId: z.number().int().positive(),
+    homeTeam: z.string().min(1),
+    awayTeamId: z.number().int().positive(),
+    awayTeam: z.string().min(1),
+    leagueId: z.number().int().positive().optional(),
+    venue: z.string().min(1).optional(),
+    round: z.string().min(1).optional(),
+    homeLogo: z.url().optional(),
+    awayLogo: z.url().optional(),
+    goals: z
+      .object({
+        home: z.number().int().nonnegative().nullable(),
+        away: z.number().int().nonnegative().nullable(),
+      })
+      .optional(),
+  }),
+);
 
 export const baseballGameSchema = z
   .object({

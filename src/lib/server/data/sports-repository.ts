@@ -300,7 +300,14 @@ export async function persistSportsTeamData(input: {
       database
         .insert(games)
         .values(gameValues)
-        .onConflictDoUpdate({ target: games.canonicalId, set: gameValues }),
+        // A final never goes back: a refresh served from an older cached
+        // read (pre-match or in-play) must not overwrite the result
+        // settlement already graded on.
+        .onConflictDoUpdate({
+          target: games.canonicalId,
+          set: gameValues,
+          setWhere: sql`${games.status} is not 'finished' or json_extract(excluded.summary, '$.status') = 'finished'`,
+        }),
       database
         .insert(teamGames)
         .select(
@@ -326,6 +333,7 @@ export async function persistSportsTeamData(input: {
         })
         .onConflictDoUpdate({
           target: gameSnapshots.routeId,
+          setWhere: sql`json_extract(${gameSnapshots.snapshot}, '$.game.status') is not 'finished' or json_extract(excluded.snapshot, '$.game.status') = 'finished'`,
           set: {
             gameId: sql`excluded.game_id`,
             teamId: sql`excluded.team_id`,
