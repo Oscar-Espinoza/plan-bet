@@ -2,6 +2,7 @@
   import { productName } from "#lib/shared/brand";
 
   import { onMount, type Snippet } from "svelte";
+  import { page } from "$app/state";
   import { onNavigate } from "$app/navigation";
   import "../app.css";
   import "#lib/styles/matchup.css";
@@ -14,6 +15,13 @@
   import type { LayoutData } from "./$types";
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
+  // Never publish invite tokens or group queries in a public preview.
+  const canonical = $derived(
+    data.siteUrl +
+      (page.url.pathname.startsWith("/games/") || page.url.pathname === "/rules"
+        ? page.url.pathname
+        : "/"),
+  );
   const image = $derived(`${data.siteUrl}/og.png`);
 
   onNavigate((navigation) =>
@@ -32,13 +40,11 @@
   <meta name="description" content={data.description} />
   <meta name="application-name" content={productName} />
   <meta name="author" content={productName} />
-  <meta
-    name="keywords"
-    content="sports, matchday, soccer, baseball, portfolio"
-  />
-  <link rel="canonical" href="{data.siteUrl}/" />
+  <meta name="keywords" content={productName + ", soccer, baseball"} />
+  <link rel="canonical" href={canonical} />
   <meta name="robots" content="index, follow" />
   <meta name="googlebot" content="index, follow" />
+  <meta property="og:url" content={canonical} />
   <meta property="og:title" content={productName} />
   <meta property="og:description" content={data.ogDescription} />
   <meta property="og:site_name" content={productName} />
