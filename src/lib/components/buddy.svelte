@@ -8,7 +8,10 @@
   import { afterExit, DURATION } from "./motion";
   import Button from "./ui/button.svelte";
 
-  let { initiallyOpen = false }: { initiallyOpen?: boolean } = $props();
+  let {
+    initiallyOpen = false,
+    groupId,
+  }: { initiallyOpen?: boolean; groupId: string } = $props();
 
   type Turn = {
     role: "user" | "buddy";
@@ -120,13 +123,20 @@
     seenTurns = count;
   });
 
+  let focusDraft = false;
   function finishClose() {
     cancelExit?.();
     cancelExit = null;
     closing = false;
     live = false;
     open = false;
-    launcher?.focus();
+    launcher?.focus({ preventScroll: true });
+    if (focusDraft) {
+      focusDraft = false;
+      document
+        .querySelector<HTMLTextAreaElement>("#group-discussion textarea")
+        ?.focus();
+    }
   }
 
   function closePanel() {
@@ -171,6 +181,7 @@
           conversation: matchday.buddyConversation,
           sessionId: matchday.anonymousId,
           route: pathname,
+          groupId: groupId || undefined,
           question: text,
           history,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -371,7 +382,7 @@
               {i18n.t("Back this")}
             </Button>
           {/if}
-          {#if turn.ok && turn.draft}
+          {#if turn.ok && turn.draft && turn.draft.groupId === groupId}
             <Button
               type="button"
               variant="secondary"
@@ -379,6 +390,7 @@
               onclick={() => {
                 const draft = turn.draft;
                 if (!draft) return;
+                focusDraft = true;
                 matchday.draftComment(draft.groupId, draft.text);
                 closePanel();
               }}

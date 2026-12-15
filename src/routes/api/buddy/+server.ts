@@ -28,6 +28,7 @@ const bodySchema = z.object({
   conversation: z.uuid(),
   sessionId: z.uuid().refine((id) => id !== SSR_PLACEHOLDER_ID),
   route: z.string().trim().min(1).max(160),
+  groupId: z.string().trim().min(1).max(128).optional(),
   question: z.string().trim().min(1).max(MAX_QUESTION_CHARS),
   history: z.array(turnSchema).max(6).default([]),
   // Display only — how a kickoff is written in the reply, never a fact.
@@ -108,6 +109,7 @@ export const POST: RequestHandler = async (event) => {
     timeZone: requestTimeZone(event.request, body.data.timeZone),
     conversation: body.data.conversation,
     route: body.data.route,
+    groupId: body.data.groupId,
     question: body.data.question,
     history: body.data.history,
     userId,

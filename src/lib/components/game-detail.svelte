@@ -8,10 +8,15 @@
   import ChartNoAxesColumn from "@lucide/svelte/icons/chart-no-axes-column";
   let {
     view,
+    groupId,
     wageringPanel,
     socialPanel,
-  }: { view: MatchView; wageringPanel?: Snippet; socialPanel?: Snippet } =
-    $props();
+  }: {
+    view: MatchView;
+    groupId: string;
+    wageringPanel?: Snippet;
+    socialPanel?: Snippet;
+  } = $props();
   const i18n = useTranslation();
 </script>
 
@@ -26,7 +31,7 @@
     <summary
       ><ChartNoAxesColumn size={19} />{i18n.t("Match information")}</summary
     >
-    <BuddyLauncher />
+    {#key groupId}<BuddyLauncher {groupId} />{/key}
     <ContextBlocks
       blocks={view.blocks}
       homeTeam={view.identity.homeTeam}

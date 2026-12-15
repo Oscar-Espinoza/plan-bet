@@ -166,7 +166,7 @@ export function threadFacts(thread: CommentThread): EvidenceFact[] {
  */
 export async function resolveContext(
   route: string,
-  viewer: { userId?: string },
+  viewer: { userId?: string; groupId?: string },
 ): Promise<{ context: BuddyContext; routeLabel: string }> {
   const none = { context: { kind: "none" as const }, routeLabel: "none" };
 
@@ -184,7 +184,13 @@ export async function resolveContext(
           viewer.userId,
           game.canonicalId,
         ).catch(() => [] as CommentThread[]);
-        const thread = threads[0];
+        // The switcher can narrow the viewer’s eligible threads only.
+        // Never substitute another private group after a membership change.
+        const thread = viewer.groupId
+          ? threads.find((item) => item.groupId === viewer.groupId)
+          : threads.length === 1
+            ? threads[0]
+            : undefined;
         if (thread) {
           facts.push(...threadFacts(thread));
           const phase = commentPhase(
@@ -306,6 +312,7 @@ type TurnInput = {
   timeZone?: string;
   conversation: string;
   route: string;
+  groupId?: string;
   question: string;
   history: BuddyTurn[];
   userId?: string;
@@ -334,7 +341,10 @@ export async function prepareBuddyTurn(
   const dbConfigured = isDatabaseConfigured();
   const sessionHash = hashSessionId(input.sessionId);
   const [{ context, routeLabel }, notes] = await Promise.all([
-    resolveContext(input.route, { userId: input.userId }),
+    resolveContext(input.route, {
+      userId: input.userId,
+      groupId: input.groupId,
+    }),
     dbConfigured
       ? listBuddyNotes(sessionHash).catch(() => [] as string[])
       : ([] as string[]),

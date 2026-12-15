@@ -5,11 +5,14 @@
   import { useTranslation } from "./language.svelte";
   import Button from "./ui/button.svelte";
 
+  let { groupId }: { groupId: string } = $props();
   const i18n = useTranslation();
   let opened = $state(false);
   let loading = $state(false);
   let showOpening = $state(false);
-  type BuddyModule = { default: Component<{ initiallyOpen?: boolean }> };
+  type BuddyModule = {
+    default: Component<{ initiallyOpen?: boolean; groupId: string }>;
+  };
   let Dialog = $state<BuddyModule["default"] | null>(null);
   let buddyImport: Promise<BuddyModule> | null = null;
 
@@ -39,7 +42,7 @@
 {#if matchday.hydrated}
   {#if opened && Dialog}
     {@const Panel = Dialog}
-    <Panel initiallyOpen />
+    <Panel initiallyOpen {groupId} />
   {:else}
     <Button
       variant="secondary"

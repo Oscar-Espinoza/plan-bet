@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { matchday } from "#lib/state/store.svelte";
   import { refreshAll } from "$app/navigation";
   import Flame from "@lucide/svelte/icons/flame";
   import Help from "@lucide/svelte/icons/circle-help";
@@ -126,6 +127,14 @@
       field.style.height =
         (value ? Math.min(124, field.scrollHeight) : 24) + "px";
     }
+  });
+  $effect(() => {
+    const suggestion = matchday.commentDraft;
+    if (!active || !suggestion || suggestion.groupId !== thread.groupId) return;
+    matchday.clearCommentDraft();
+    if (!phase || own || sending) return;
+    reply = undefined;
+    drafts[phase + ":main"] = { body: suggestion.text };
   });
   function author(c: Comment) {
     return c.authorName || i18n.t("A member");
@@ -434,12 +443,10 @@
     {:else if own && !reply}<button
         class="posted"
         onclick={() => {
-          document
-            .getElementById("message-" + own?.id)
-            ?.scrollIntoView({
-              block: "center",
-              behavior: reducedMotion() ? "instant" : "smooth",
-            });
+          document.getElementById("message-" + own?.id)?.scrollIntoView({
+            block: "center",
+            behavior: reducedMotion() ? "instant" : "smooth",
+          });
         }}
       >
         <Check size={16} />{tr(

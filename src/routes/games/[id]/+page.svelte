@@ -19,7 +19,7 @@
 
 <StadiumPreload />
 {#key data.routeId}
-  <GameDetail view={data.view}>
+  <GameDetail view={data.view} {groupId}>
     {#snippet wageringPanel()}
       {#if data.signedOut}
         <SignedOutWager routeId={data.routeId} finished={data.finished} />
