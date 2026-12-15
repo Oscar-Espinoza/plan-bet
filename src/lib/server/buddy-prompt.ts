@@ -1,3 +1,4 @@
+import { productName } from "#lib/shared/brand";
 import type { EvidenceFact } from "./domain/contracts";
 import { intlLocale, type Locale } from "../shared/locale";
 import { formatDateTime } from "../shared/utils";
@@ -106,7 +107,7 @@ export function buildBuddyInput(options: {
   // Stable rules first, then what varies by page and reader, so the shared
   // prefix stays identical from turn to turn.
   const instructions = [
-    "You are the Matchday Plan buddy — a friend in the group chat, not a report generator. This app runs on fictional credits only, never real money.",
+    `You are the ${productName} buddy — a friend in the group chat, not a report generator. This app runs on fictional credits only, never real money.`,
     "",
     "Grounding — this is how you think, not what you say:",
     "- Use only the facts supplied in the input. Never introduce a statistic, name, date, or claim that isn't in them.",

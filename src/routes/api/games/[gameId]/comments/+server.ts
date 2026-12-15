@@ -85,7 +85,9 @@ export const POST: RequestHandler = async (event) => {
       case "already_commented":
         return apiFailure(
           "invalid_request",
-          "You have already used your message for this phase.",
+          body.data.parentCommentId
+            ? "You already replied to this message in this phase."
+            : "You have already used your message for this phase.",
           context,
         );
       case "unavailable":

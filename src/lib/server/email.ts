@@ -5,19 +5,12 @@ const SEND_TIMEOUT_MS = 5000;
 export type SendEmailResult =
   { sent: true } | { sent: false; reason: "unconfigured" | "failed" };
 
-/**
- * The origin links inside emails point at — the same resolution order as
- * layout.tsx's metadataBase, so an emailed link and a canonical URL never
- * disagree. No new env var: `NEXT_PUBLIC_SITE_URL` already names this.
- */
+/** Shared origin for the web and jobs Workers. */
 export function appBaseUrl(): string {
-  const publicSite = process.env.PUBLIC_SITE_URL?.trim();
-  if (publicSite) return publicSite.replace(/\/+$/, "");
-  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (explicit) return explicit.replace(/\/+$/, "");
-  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  if (vercel) return `https://${vercel}`;
-  return "http://localhost:3000";
+  return (
+    process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, "") ||
+    "http://localhost:8787"
+  );
 }
 
 /**

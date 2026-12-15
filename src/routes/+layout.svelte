@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { productName } from "#lib/shared/brand";
+
   import { onMount, type Snippet } from "svelte";
   import { onNavigate } from "$app/navigation";
   import "../app.css";
@@ -28,8 +30,8 @@
 <svelte:head>
   <title>{data.title}</title>
   <meta name="description" content={data.description} />
-  <meta name="application-name" content="Matchday Plan" />
-  <meta name="author" content="Matchday Plan" />
+  <meta name="application-name" content={productName} />
+  <meta name="author" content={productName} />
   <meta
     name="keywords"
     content="sports, matchday, soccer, baseball, portfolio"
@@ -37,30 +39,25 @@
   <link rel="canonical" href="{data.siteUrl}/" />
   <meta name="robots" content="index, follow" />
   <meta name="googlebot" content="index, follow" />
-  <meta property="og:title" content="Matchday Plan" />
+  <meta property="og:title" content={productName} />
   <meta property="og:description" content={data.ogDescription} />
-  <meta property="og:site_name" content="Matchday Plan" />
+  <meta property="og:site_name" content={productName} />
   <meta property="og:type" content="website" />
   <meta property="og:image" content={image} />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta
-    property="og:image:alt"
-    content="Matchday Plan sports preparation workspace"
-  />
+  <meta property="og:image:alt" content={productName} />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Matchday Plan" />
+  <meta name="twitter:title" content={productName} />
   <meta name="twitter:description" content={data.twitterDescription} />
   <meta name="twitter:image" content={image} />
-  <meta
-    name="twitter:image:alt"
-    content="Matchday Plan sports preparation workspace"
-  />
+  <meta name="twitter:image:alt" content={productName} />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.png" type="image/png" sizes="64x64" />
   <link rel="preconnect" href="https://www.mlbstatic.com" />
 </svelte:head>
 
-<LanguageProvider locale={data.locale} messages={data.spanish}>
+<LanguageProvider locale={data.locale}>
   <RequestClock zone={data.zone} now={data.requestTime}>
     <AppShell {accountControl}>
       {#if data.maintenance}

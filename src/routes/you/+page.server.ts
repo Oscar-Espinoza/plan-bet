@@ -1,30 +1,23 @@
+import { groupsForUserQuery } from "#lib/server/data/groups-repository";
 import { redirect } from "@sveltejs/kit";
 import { z } from "zod";
 import { requireAccount } from "#lib/server/auth";
 import { creditSummaryQuery, toSummary } from "#lib/server/data/credits";
 import { toSlipWager } from "#lib/server/data/slip-wager";
 import {
-  hydrateRecordSlices,
   hydrateWagerHistory,
-  openWagerCountQuery,
-  recordSlicesQuery,
   wagerHistoryQuery,
 } from "#lib/server/data/wagers-repository";
 import { getDatabase, runBatch } from "#lib/server/db/client";
 import { getTranslation } from "#lib/server/locale";
-import type {
-  HistoryView,
-  OpenWagersView,
-  RecordSliceView,
-  Standing,
-} from "#lib/shared/wager-view";
+import type { HistoryView, Standing } from "#lib/shared/wager-view";
 import type { PageServerLoad } from "./$types";
 
 const PAGE_SIZE = 20;
 
 const sportSchema = z.enum(["all", "soccer", "baseball"]).catch("all");
 const outcomeSchema = z
-  .enum(["all", "won", "lost", "void", "open"])
+  .enum(["all", "won", "lost", "void", "open", "settled"])
   .catch("all");
 const rangeSchema = z.enum(["all", "7d", "30d", "90d"]).catch("all");
 const scopeSchema = z.enum(["all", "solo", "group"]).catch("all");
@@ -61,21 +54,9 @@ export const load: PageServerLoad = async (event) => {
   const page = pageSchema.parse(params.get("page") ?? undefined);
   const tab = tabSchema.parse(params.get("tab") ?? undefined);
 
-  // One D1 batch for the entire account surface instead of 7 separate RPCs.
+  // One D1 batch for the entire account surface for balance and the filtered page.
   const db = getDatabase();
   const summaryQ = creditSummaryQuery(db, account.userId);
-  const openCountQ = openWagerCountQuery(db, account.userId);
-  const openQ = wagerHistoryQuery(db, account.userId, {
-    outcome: "open",
-    limit: 5,
-    offset: 0,
-  });
-  const settledQ = wagerHistoryQuery(db, account.userId, {
-    outcome: "settled",
-    limit: 3,
-    offset: 0,
-  });
-  const slicesQ = recordSlicesQuery(db, account.userId);
   const historyQ = wagerHistoryQuery(db, account.userId, {
     sport: filters.sport === "all" ? undefined : filters.sport,
     outcome: filters.outcome === "all" ? undefined : filters.outcome,
@@ -85,29 +66,16 @@ export const load: PageServerLoad = async (event) => {
     offset: (page - 1) * PAGE_SIZE,
   });
 
-  const [
-    summaryRows,
-    openCountRows,
-    openRows,
-    settledRows,
-    sliceRows,
-    historyRows,
-  ] = (await runBatch([
+  const groupsQ = groupsForUserQuery(db, account.userId);
+  const [summaryRows, historyRows, groupRows] = (await runBatch([
     summaryQ,
-    openCountQ,
-    openQ,
-    settledQ,
-    slicesQ,
     historyQ,
+    groupsQ,
   ])) as [
     Awaited<typeof summaryQ>,
-    Awaited<typeof openCountQ>,
-    Awaited<typeof openQ>,
-    Awaited<typeof settledQ>,
-    Awaited<typeof slicesQ>,
     Awaited<typeof historyQ>,
+    Awaited<typeof groupsQ>,
   ];
-
   const fullSummary = toSummary(summaryRows[0]);
   const resolvedSummary: Standing = {
     balance: fullSummary.balance,
@@ -116,23 +84,17 @@ export const load: PageServerLoad = async (event) => {
     voided: fullSummary.voided,
     net: fullSummary.net,
   };
-  const openHistory = hydrateWagerHistory(openRows, 5);
-  const resolvedOpen: OpenWagersView = {
-    count: openCountRows[0]?.count ?? 0,
-    items: openHistory.items.map(toSlipWager),
-  };
-  const settledHistory = hydrateWagerHistory(settledRows, 3);
-  const resolvedSettled: HistoryView = {
-    items: settledHistory.items.map(toSlipWager),
-    hasMore: settledHistory.hasMore,
-  };
-  const resolvedSlices: {
-    bySport: RecordSliceView[];
-    byMarket: RecordSliceView[];
-  } = hydrateRecordSlices(sliceRows);
   const filteredHistory = hydrateWagerHistory(historyRows, PAGE_SIZE);
+  const groups = new Map(groupRows.map((row) => [row.group.id, row.group]));
   const resolvedHistory: HistoryView = {
-    items: filteredHistory.items.map(toSlipWager),
+    items: filteredHistory.items.map((w) => {
+      const group = w.groupId ? groups.get(w.groupId) : undefined;
+      return {
+        ...toSlipWager(w),
+        groupName: group?.name,
+        groupSlug: group?.slug,
+      };
+    }),
     hasMore: filteredHistory.hasMore,
   };
 
@@ -145,9 +107,7 @@ export const load: PageServerLoad = async (event) => {
     filters,
     page,
     summary: resolvedSummary,
-    open: resolvedOpen,
-    settled: resolvedSettled,
-    slices: resolvedSlices,
+
     history: resolvedHistory,
     resetCount: fullSummary.resetCount,
   };

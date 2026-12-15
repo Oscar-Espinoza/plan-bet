@@ -270,6 +270,7 @@ export function groupWagersForGameQuery(
       ...joinedWagerFields,
       userName: sql<string | null>`${user.name}`.as("user_name"),
       groupName: sql<string>`${groups.name}`.as("group_name"),
+      groupSlug: groups.slug,
     })
     .from(wagers)
     .innerJoin(

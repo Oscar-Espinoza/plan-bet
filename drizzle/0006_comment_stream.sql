@@ -10,8 +10,9 @@ CREATE TABLE `comment_reactions` (
 --> statement-breakpoint
 CREATE INDEX `comment_reactions_user_idx` ON `comment_reactions` (`user_id`);--> statement-breakpoint
 DROP INDEX `game_comments_one_per_phase_uidx`;--> statement-breakpoint
-ALTER TABLE `game_comments` ADD `reply_to_comment_id` text REFERENCES game_comments(id);--> statement-breakpoint
-ALTER TABLE `game_comments` ADD `gif` integer;--> statement-breakpoint
+ALTER TABLE `game_comments` ADD `reply_to_comment_id` text REFERENCES game_comments(id) ON DELETE restrict;--> statement-breakpoint
+ALTER TABLE `game_comments` ADD `gif` integer CHECK(gif IS NULL OR gif BETWEEN 0 AND 8);--> statement-breakpoint
 UPDATE game_comments SET reply_to_comment_id = parent_comment_id WHERE parent_comment_id IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX `game_comments_root_per_phase_uidx` ON `game_comments` (`group_id`,`canonical_game_id`,`user_id`,`phase`) WHERE "game_comments"."parent_comment_id" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX `game_comments_reply_per_target_uidx` ON `game_comments` (`group_id`,`canonical_game_id`,`user_id`,`phase`,`reply_to_comment_id`) WHERE "game_comments"."parent_comment_id" is not null;
+CREATE UNIQUE INDEX `game_comments_reply_per_target_uidx` ON `game_comments` (`group_id`,`canonical_game_id`,`user_id`,`phase`,coalesce(reply_to_comment_id, parent_comment_id)) WHERE "game_comments"."parent_comment_id" is not null;--> statement-breakpoint
+CREATE INDEX `game_comments_reply_target_idx` ON `game_comments` (`reply_to_comment_id`);

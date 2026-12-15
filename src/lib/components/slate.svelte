@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import type { boardMotion as BoardMotion } from "./board-motion";
-  import CalendarDays from "@lucide/svelte/icons/calendar-days";
+
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Radio from "@lucide/svelte/icons/radio";
   import LocalLink from "#lib/components/fast-link/local-link.svelte";
@@ -9,7 +9,7 @@
   import DemoStamp from "#lib/components/demo-stamp.svelte";
   import KickoffTime from "#lib/components/kickoff-time.svelte";
   import LocalDateTime from "#lib/components/local-date-time.svelte";
-  import RelativeKickoff from "#lib/components/relative-kickoff.svelte";
+
   import { useTranslation } from "#lib/components/language.svelte";
   import StatusTag from "#lib/components/ui/status-tag.svelte";
   import TeamLogo from "#lib/components/team-logo.svelte";
@@ -157,7 +157,7 @@
       string,
       { key: string; label: string; games: GameSummary[] }
     >();
-    for (const game of scheduledGames) {
+    for (const game of scheduledGames.slice(1)) {
       const dateOnly = game.startTimeTbd;
       const value = dateOnly
         ? `${game.scheduledDate ?? game.scheduledAt.slice(0, 10)}T00:00:00Z`
@@ -179,7 +179,7 @@
     return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
   });
 
-  const nextUp = $derived(scheduledGames[0] ?? liveGames[0]);
+  const nextUp = $derived(scheduledGames[0]);
 
   const freshness = $derived.by(() => {
     const stamps = [
@@ -198,73 +198,10 @@
 </script>
 
 <div class="board" bind:this={board}>
-  {#if nextUp}
-    <h1 class="sr-only">{i18n.t("Upcoming games")}</h1>
-    <section
-      class="next-up"
-      aria-labelledby="next-match-heading"
-      inert={selectedSport !== sport}
-    >
-      <div class="next-up-header">
-        <h2 class="next-up-eyebrow" id="next-match-heading">
-          {i18n.t("Next match")}
-        </h2>
-        {#if !nextUp.startTimeTbd}
-          <RelativeKickoff value={nextUp.scheduledAt} />
-        {/if}
-      </div>
-      <h3 class="next-up-teams">
-        <span class="next-up-team">
-          <TeamLogo priority src={gameTeamLogo(nextUp, "home")} />
-          <span>{nextUp.homeTeam}</span>
-        </span>
-        <span class="next-up-versus">
-          <span class="sr-only">{i18n.t("versus")}</span>
-          <span aria-hidden="true">VS</span>
-        </span>
-        <span class="next-up-team next-up-away">
-          <TeamLogo priority src={gameTeamLogo(nextUp, "away")} />
-          <span>{nextUp.awayTeam}</span>
-        </span>
-      </h3>
-      <div class="next-up-detail">
-        <span>{i18n.t(nextUp.competition)}</span>
-        <LocalDateTime
-          value={nextUp.scheduledAt}
-          dateOnly={nextUp.startTimeTbd
-            ? (nextUp.scheduledDate ?? nextUp.scheduledAt.slice(0, 10))
-            : undefined}
-        />
-      </div>
-      <MatchLink eager class="button next-up-cta" href={`/games/${nextUp.id}`}>
-        {i18n.t("View Match & Place Bet")}
-        <ChevronRight aria-hidden="true" size={20} />
-      </MatchLink>
-    </section>
-    <div class="slate-freshness slate-freshness-standalone">
-      {#each freshness as stamp (stamp.mode)}
-        <DemoStamp compact freshness={stamp} />
-      {/each}
-    </div>
-  {:else}
-    <header class="slate-hero">
-      <div>
-        <p class="eyebrow">{i18n.t("Slate")}</p>
-        <h1 class="display-title">{i18n.t("Upcoming games")}</h1>
-        <p class="page-description">
-          {i18n.t(
-            "Every tracked fixture across soccer and baseball, nearest kickoff first.",
-          )}
-        </p>
-      </div>
-      <div class="slate-freshness">
-        {#each freshness as stamp (stamp.mode)}
-          <DemoStamp compact freshness={stamp} />
-        {/each}
-      </div>
-    </header>
-  {/if}
-
+  <header class="board-title">
+    <h1>{i18n.t("Games")}</h1>
+    <p>{i18n.t("Play for free with fictional credits")}</p>
+  </header>
   <nav class="slate-filters" aria-label={i18n.t("Filter by sport")}>
     {#each FILTERS as filter (filter.value)}
       <LocalLink
@@ -280,9 +217,58 @@
         <span>{i18n.t(filter.label)}</span>
       </LocalLink>
     {/each}
-    <TimezoneLegend />
   </nav>
 
+  {#if nextUp}
+    <section class="featured" inert={selectedSport !== sport}>
+      <div class="spotlight">
+        <h2 class="next-up-header">{i18n.t(nextUp.competition)}</h2>
+        <div class="clubs">
+          {#each ["home", "away"] as side (side)}
+            {#if side === "away"}
+              <div class="next-up-detail">
+                <strong
+                  >{#if nextUp.result}{nextUp.result.homeScore}–{nextUp.result
+                      .awayScore}{:else if nextUp.status === "live"}{i18n.t(
+                      "Live",
+                    )}{:else}<KickoffTime
+                      value={nextUp.scheduledAt}
+                      timeTbd={nextUp.startTimeTbd}
+                    />{/if}</strong
+                >
+                <LocalDateTime
+                  value={nextUp.scheduledAt}
+                  short
+                  dateOnly={nextUp.startTimeTbd
+                    ? (nextUp.scheduledDate ?? nextUp.scheduledAt.slice(0, 10))
+                    : undefined}
+                />
+              </div>
+            {/if}
+            <div class="next-up-team">
+              <TeamLogo
+                priority
+                src={gameTeamLogo(nextUp, side === "home" ? "home" : "away")}
+              /><b>{side === "home" ? nextUp.homeTeam : nextUp.awayTeam}</b>
+            </div>
+          {/each}
+        </div>
+      </div>
+      <MatchLink
+        eager
+        class="button feature-action"
+        href={`/games/${nextUp.id}`}
+        >{i18n.t(nextUp.status === "scheduled" ? "Make a pick" : "View game")}
+        <ChevronRight size={18} /></MatchLink
+      >
+    </section>
+  {/if}
+  <div class="slate-freshness slate-freshness-standalone">
+    {#each freshness as stamp (stamp.mode)}<DemoStamp
+        compact
+        freshness={stamp}
+      />{/each}
+  </div>
   {#if liveGames.length > 0}
     <section
       class="live-section"
@@ -325,19 +311,13 @@
   {/if}
 
   {#if dayBuckets.length}
+    <div class="board-section">
+      <h2>{i18n.t("Upcoming games")}</h2>
+      <TimezoneLegend />
+    </div>
     <div class="slate-groups" inert={selectedSport !== sport}>
       {#each dayBuckets as group (group.key)}
-        <section class="panel" aria-labelledby={`day-${group.key}`}>
-          <div class="panel-header">
-            <h2 class="panel-title" id={`day-${group.key}`}>
-              <CalendarDays aria-hidden="true" />
-              <span>{i18n.t(group.label)}</span>
-            </h2>
-            <StatusTag>
-              {group.games.length}
-              {group.games.length === 1 ? i18n.t("game") : i18n.t("games")}
-            </StatusTag>
-          </div>
+        <section aria-label={i18n.t(group.label)}>
           <div class="game-list">
             {#each group.games as game (game.id)}
               <MatchLink
@@ -352,7 +332,7 @@
                   <KickoffTime
                     value={game.scheduledAt}
                     timeTbd={game.startTimeTbd}
-                  />
+                  /><small>{i18n.t(group.label)}</small>
                 </div>
                 <div class="game-opponent game-matchup-stacked">
                   <span class="game-team">
@@ -381,7 +361,7 @@
         </section>
       {/each}
     </div>
-  {:else}
+  {:else if !nextUp}
     <div class="panel slate-empty">
       <div class="mini-empty">
         <p>

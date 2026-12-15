@@ -2,6 +2,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { productName, monogram } from "../src/lib/shared/brand.ts";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 
@@ -58,13 +59,13 @@ async function main() {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              background: "#f4f6f8",
+              background: "#d7ff34",
               color: "#08090b",
               fontFamily: "Archivo",
-              fontSize: 26,
+              fontSize: 21,
               fontWeight: 700,
             },
-            children: "MP",
+            children: monogram,
           },
         },
       },
@@ -97,9 +98,8 @@ async function main() {
                 display: "flex",
                 alignItems: "center",
                 gap: "22px",
-                fontSize: 28,
+                fontSize: 24,
                 letterSpacing: 2,
-                textTransform: "uppercase",
               },
               children: [
                 {
@@ -116,10 +116,10 @@ async function main() {
                       fontFamily: "Archivo",
                       fontWeight: 700,
                     },
-                    children: "MP",
+                    children: monogram,
                   },
                 },
-                "Matchday Plan",
+                productName,
               ],
             },
           },
@@ -142,7 +142,6 @@ async function main() {
                       color: "#98a1ae",
                       fontSize: 22,
                       letterSpacing: 5,
-                      textTransform: "uppercase",
                     },
                     children: "Practice your calls",
                   },
@@ -156,7 +155,6 @@ async function main() {
                       fontSize: 72,
                       fontWeight: 700,
                       lineHeight: 0.96,
-                      textTransform: "uppercase",
                     },
                     children: "Back a side. Watch how your read ages.",
                   },

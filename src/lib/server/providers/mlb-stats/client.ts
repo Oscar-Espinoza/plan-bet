@@ -1,3 +1,4 @@
+import { productName } from "#lib/shared/brand";
 import { z, type ZodType } from "zod";
 import {
   mlbPeopleResponseSchema,
@@ -43,7 +44,7 @@ export class MlbStatsClient {
         this.fetcher,
         url,
         {
-          headers: { "User-Agent": "Matchday Plan/0.1" },
+          headers: { "User-Agent": `${productName}/0.1` },
           cache: "no-store",
         },
         this.timeoutMs,

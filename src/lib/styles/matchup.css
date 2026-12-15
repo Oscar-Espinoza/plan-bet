@@ -424,12 +424,6 @@
 /* ---------- desktop ---------- */
 
 @media (min-width: 1100px) {
-  .mp-action {
-    order: 2;
-    position: sticky;
-    top: 20px;
-  }
-
   .mp-sides {
     padding-top: 20px;
   }
@@ -815,10 +809,10 @@
 }
 
 .wager-panel .panel-title {
-  color: var(--club);
+  color: var(--chalk);
   font-family: var(--font-display);
-  font-size: 1rem;
-  text-transform: uppercase;
+  font-size: 1.13rem;
+  text-transform: none;
 }
 
 .wager-panel .panel-purpose {
@@ -911,12 +905,12 @@
 .wager-panel .selection-button-active,
 .wager-panel .selection-button-active:hover {
   border-color: var(--club);
-  background: var(--club);
-  color: var(--club-on);
+  background: #223627;
+  color: var(--club);
 }
 
-.wager-panel .selection-button-active span {
-  color: var(--club-on);
+.wager-panel .selection-button-active span:first-child {
+  color: var(--club);
 }
 
 .wager-panel .selection-button-active::after {
@@ -1043,6 +1037,17 @@
   transition-duration: var(--dur-enter);
 }
 
+@keyframes placed {
+  from {
+    transform: translateY(6px);
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bet-slip .bet-confirmation {
+    animation: none !important;
+  }
+}
 .bet-bar .wager-feedback:empty {
   display: none;
 }
@@ -1140,6 +1145,7 @@
 }
 
 .bet-slip .bet-confirmation {
+  animation: placed 0.22s var(--ease);
   transform-origin: 50% 100%;
   transition:
     opacity var(--dur-enter) var(--ease),
@@ -1148,6 +1154,7 @@
 
 @starting-style {
   .bet-slip .bet-confirmation {
+    animation: placed 0.22s var(--ease);
     opacity: 0;
     transform: translateY(6px) scale(0.98);
   }
@@ -1294,257 +1301,6 @@
   font-weight: 700;
 }
 
-/* Discussion is a reading surface, separate from the betting controls. */
-.mp-overview > .group-discussion {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-.group-discussion > h2 {
-  margin: 0.5rem 0 1rem;
-  font-family: var(--font-display);
-  font-size: 1.15rem;
-  color: var(--chalk);
-}
-.discussion-group {
-  border: 1px solid var(--rule);
-  border-radius: 0.75rem;
-  background: var(--slat-muted);
-  overflow: hidden;
-  margin-bottom: 1rem;
-  text-align: left;
-}
-.discussion-group-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1rem;
-  border-bottom: 1px solid var(--rule);
-}
-.discussion-group-heading h3 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1rem;
-  overflow-wrap: anywhere;
-}
-.discussion-group-heading > span {
-  color: var(--muted);
-  font-size: 0.75rem;
-  flex-shrink: 0;
-}
-.discussion-thread + .discussion-thread {
-  border-top: 1px solid var(--rule);
-}
-.discussion-comment {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  gap: 0.7rem;
-  padding: 1rem;
-}
-.discussion-avatar {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: var(--slat-raised);
-  border: 1px solid var(--rule-strong);
-  color: var(--club);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-.discussion-message {
-  min-width: 0;
-}
-.discussion-author {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.6rem;
-}
-.discussion-author strong {
-  color: var(--chalk);
-  font-size: 0.9rem;
-  overflow-wrap: anywhere;
-}
-.discussion-author time {
-  font-family: var(--font-body);
-  color: var(--faint);
-  font-size: 0.68rem;
-}
-.discussion-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.5rem;
-  margin-top: 0.4rem;
-  color: var(--muted);
-  font-size: 0.7rem;
-  overflow-wrap: anywhere;
-}
-.discussion-phase {
-  border: 1px solid var(--rule);
-  border-radius: 0.3rem;
-  padding: 0.15rem 0.35rem;
-  color: var(--muted);
-}
-.discussion-phase[data-phase="after"] {
-  color: var(--field);
-}
-.discussion-group .discussion-body {
-  margin: 0.65rem 0 0.25rem;
-  font-family: var(--font-body);
-  color: var(--chalk);
-  font-size: 0.95rem;
-  line-height: 1.6;
-  text-align: left;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.discussion-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  align-items: center;
-}
-.discussion-actions button,
-.discussion-expand,
-.discussion-reply-target button {
-  min-height: 2.75rem;
-  border: 0;
-  padding: 0.3rem 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-}
-@media (hover: hover) and (pointer: fine) {
-  .discussion-actions button:hover:not(:disabled) {
-    color: var(--club);
-  }
-}
-.discussion-reply-target button {
-  color: var(--club);
-}
-.discussion-actions button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.discussion-pin {
-  color: var(--club);
-  font-size: 0.7rem;
-}
-.discussion-expand {
-  margin-inline: 1rem;
-  color: var(--club);
-  font-weight: 600;
-}
-.discussion-replies {
-  margin: 0 0.75rem 0.75rem 1.25rem;
-  border-inline-start: 0.15rem solid var(--rule-strong);
-  background: var(--slat);
-  border-radius: 0 0.5rem 0.5rem 0;
-  overflow: clip;
-  transition:
-    block-size var(--dur-expand) var(--ease),
-    margin-block-end var(--dur-expand) var(--ease),
-    opacity var(--dur-swap) var(--ease),
-    display var(--dur-expand) allow-discrete;
-}
-
-.discussion-replies[hidden] {
-  display: none;
-  block-size: 0;
-  margin-block-end: 0;
-  opacity: 0;
-  transition-duration:
-    var(--dur-enter), var(--dur-enter), var(--dur-swap), var(--dur-enter);
-}
-
-@starting-style {
-  .discussion-replies:not([hidden]) {
-    block-size: 0;
-    margin-block-end: 0;
-    opacity: 0;
-  }
-}
-.discussion-replies .discussion-comment {
-  padding: 0.85rem 0.65rem;
-  grid-template-columns: 1.65rem minmax(0, 1fr);
-  gap: 0.5rem;
-}
-.discussion-replies .discussion-avatar {
-  width: 1.65rem;
-  height: 1.65rem;
-  font-size: 0.65rem;
-}
-.discussion-replies > div + div {
-  border-top: 1px solid var(--rule);
-}
-.discussion-composer {
-  border-top: 1px solid var(--rule);
-  padding: 1rem;
-}
-.discussion-group .discussion-rule,
-.discussion-empty {
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.5;
-  text-align: left;
-  margin: 0 0 0.85rem;
-}
-.discussion-empty {
-  padding: 1rem;
-  margin: 0;
-}
-.discussion-composer > p[role="status"] {
-  color: var(--muted);
-  font-size: 0.85rem;
-  line-height: 1.5;
-}
-.discussion-composer form {
-  display: grid;
-  gap: 0.75rem;
-}
-.discussion-composer-heading {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-}
-.discussion-composer-heading > span {
-  font-size: 0.75rem;
-  color: var(--club);
-}
-.discussion-composer textarea.field {
-  min-height: 7rem;
-  width: 100%;
-  font-family: var(--font-body);
-  font-size: 1rem;
-  line-height: 1.5;
-  resize: vertical;
-}
-.discussion-reply-target {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.discussion-compose-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-}
-.discussion-compose-actions > span {
-  font-size: 0.7rem;
-  color: var(--muted);
-}
 .personal-wager {
   display: grid;
   gap: 0.6rem;
@@ -1618,8 +1374,7 @@
   flex: 1;
   min-width: 0;
   min-height: 2.75rem;
-  border: 1px solid var(--rule);
-  border-radius: 2rem;
+  border-bottom: 2px solid var(--rule);
   background: transparent;
   color: var(--muted);
   font-size: 0.8rem;
@@ -1635,8 +1390,7 @@
   transform: scale(0.97);
 }
 .market-filters button[aria-pressed="true"] {
-  background: var(--club);
-  color: var(--club-on);
+  color: var(--club);
   border-color: var(--club);
   font-weight: 700;
 }

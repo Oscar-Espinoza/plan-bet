@@ -16,14 +16,10 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     sveltekit({
-      adapter: adapter(),
-      // One stylesheet, about 16 KB gzip / 79 KB raw. Inlining puts it in
-      // the document so optimizePageHtml can prune it per page. SvelteKit
-      // still emits a disabled link so Vite does not add a second, blocking
-      // one; the after-first-paint callback requests the file itself. This
-      // Chrome does not download a disabled stylesheet. The service worker
-      // does not precache the file: install would fetch it again.
-      inlineStyleThreshold: 200_000,
+      adapter: adapter({ config: "wrangler.build.jsonc" }),
+      // Cache the shared shell stylesheet once across routes. Small page
+      // styles still inline for first paint and are pruned by optimizePageHtml.
+      inlineStyleThreshold: 12_000,
       serviceWorker: {
         register: true,
       },

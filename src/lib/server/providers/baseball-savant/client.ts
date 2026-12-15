@@ -1,3 +1,4 @@
+import { productName } from "#lib/shared/brand";
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
 import {
@@ -42,7 +43,7 @@ export class BaseballSavantClient {
         this.fetcher,
         url,
         {
-          headers: { "User-Agent": "Matchday Plan/0.1" },
+          headers: { "User-Agent": `${productName}/0.1` },
           cache: "no-store",
         },
         this.timeoutMs,

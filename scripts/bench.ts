@@ -665,7 +665,7 @@ async function runLocalBench() {
 }
 
 async function runProdBench() {
-  const base = "https://matchday.tendo.ar";
+  const base = "https://telodije.tendo.ar";
   const homeHtml = await (await fetch(`${base}/`)).text();
   const gamePath =
     homeHtml.match(/\/games\/[a-zA-Z0-9_-]+/)?.[0] ?? "/games/mlb-nyy-01";

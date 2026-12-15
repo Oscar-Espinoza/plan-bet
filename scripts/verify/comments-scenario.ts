@@ -362,8 +362,21 @@ async function main() {
       body: "Test",
       ...fields,
     });
+  if (
+    (await post(cookieA, { parentCommentId: rootId })).status === 400 &&
+    (await post(cookieB, { gif: 99 })).status === 400 &&
+    (
+      await request(base, "POST", `/api/comments/${rootId}/votes`, cookieB, {
+        kind: "shame",
+        active: false,
+      })
+    ).status === 400 &&
+    !voteCount(rootId, "shame")
+  )
+    pass("self replies, invalid GIFs and ambiguous permanent votes rejected");
+  else fail("invalid actions", "unexpected acceptance");
   const [own, duplicateReply] = await Promise.all([
-    post(cookieB, { body: "", gif: 0 }),
+    post(cookieB, { body: undefined, gif: 0 }),
     post(cookieB, { parentCommentId: rootId }),
   ]);
   const target = reply.payload?.data?.comment?.id;
@@ -402,6 +415,8 @@ async function main() {
   if (
     (await react(cookieOut, true)).status === 403 &&
     (await react(cookieA, true)).status === 201 &&
+    (await react(cookieA, true)).status === 201 &&
+    (await react(cookieA, false)).status === 201 &&
     (await react(cookieA, false)).status === 201 &&
     d1(`select * from comment_reactions where comment_id=${sqlString(rootId)}`)
       .length === 0

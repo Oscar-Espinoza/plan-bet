@@ -1,3 +1,4 @@
+import { stickers } from "../../shared/reactions";
 import { translate, type Locale } from "../../shared/locale";
 import { marketsFor } from "../../shared/markets";
 import "../locale";
@@ -121,11 +122,13 @@ export function boardFacts(
  * when they exist. Skip, don't guess.
  */
 export function threadFacts(thread: CommentThread): EvidenceFact[] {
+  const message = (c: CommentThread["comments"][number]) =>
+    c.body || (c.gif === null ? "" : (stickers[c.gif] ?? ""));
   const facts: EvidenceFact[] = thread.comments.map((comment, index) =>
     fact(
       `thread-${index}`,
       `${comment.authorName ?? "A member"} (${comment.authorSelectionLabel})`,
-      comment.body,
+      message(comment),
     ),
   );
   const pins = pickPins(thread.comments);
@@ -137,7 +140,7 @@ export function threadFacts(thread: CommentThread): EvidenceFact[] {
       fact(
         "thread-pin-shame",
         "Pin of shame",
-        `${shame.authorName ?? "A member"}: ${shame.body}`,
+        `${shame.authorName ?? "A member"}: ${message(shame)}`,
       ),
     );
   }
@@ -147,7 +150,7 @@ export function threadFacts(thread: CommentThread): EvidenceFact[] {
       fact(
         "thread-pin-slander",
         "Best slander",
-        `${slander.authorName ?? "A member"}: ${slander.body}`,
+        `${slander.authorName ?? "A member"}: ${message(slander)}`,
       ),
     );
   }

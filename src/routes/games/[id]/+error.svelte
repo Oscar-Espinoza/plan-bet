@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { productName } from "#lib/shared/brand";
+
   import { page } from "$app/state";
   import { refreshAll } from "$app/navigation";
   import { useTranslation } from "#lib/components/language.svelte";
@@ -9,7 +11,7 @@
 
 <svelte:head>
   {#if page.status === 404}
-    <title>Matchup not found · Matchday Plan</title>
+    <title>Matchup not found · {productName}</title>
   {/if}
 </svelte:head>
 

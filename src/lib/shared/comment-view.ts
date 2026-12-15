@@ -33,5 +33,6 @@ export type CommentThreadView = {
 };
 
 export type SocialDiscussionView = {
+  viewerId: string;
   threads: CommentThreadView[];
 };

@@ -652,9 +652,10 @@ export const gameComments = sqliteTable(
         table.canonicalGameId,
         table.userId,
         table.phase,
-        table.replyToCommentId,
+        sql`coalesce(reply_to_comment_id, parent_comment_id)`,
       )
       .where(sql`${table.parentCommentId} is not null`),
+    index("game_comments_reply_target_idx").on(table.replyToCommentId),
     index("game_comments_parent_idx").on(
       table.parentCommentId,
       table.createdAt,

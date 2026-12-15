@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { MatchView } from "#lib/shared/game-view";
   import { tick, type Component } from "svelte";
   import type { SocialDiscussionView } from "#lib/shared/comment-view";
   import { arrive } from "../motion";
@@ -6,17 +7,20 @@
   type GroupDiscussionProps = {
     routeId: string;
     discussion: SocialDiscussionView;
-    matchup?: { home: string; away: string };
+    view: MatchView;
+    groupId: string;
   };
 
   let {
     discussion,
     routeId,
-    matchup,
+    view,
+    groupId,
   }: {
     discussion: Promise<SocialDiscussionView | null>;
     routeId: string;
-    matchup?: { home: string; away: string };
+    view: MatchView;
+    groupId: string;
   } = $props();
 
   const mountedAt = performance.now();
@@ -42,7 +46,7 @@
         }
       },
       () => {
-        // Pending and a rejection after the first resolve leave the panel.
+        if (active) shown = null;
       },
     );
     return () => {
@@ -53,7 +57,7 @@
 
 {#if shown && GroupDiscussion}
   {@const Discussion = GroupDiscussion}
-  <div bind:this={root}>
-    <Discussion {routeId} discussion={shown} {matchup} />
+  <div class="conversation" bind:this={root}>
+    <Discussion {routeId} discussion={shown} {view} {groupId} />
   </div>
 {/if}

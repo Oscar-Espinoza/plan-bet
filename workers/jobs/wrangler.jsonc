@@ -7,7 +7,10 @@
   "observability": { "enabled": true },
   "limits": { "subrequests": 10000 },
   "triggers": { "crons": ["5 * * * *", "20 * * * *", "40 */3 * * *"] },
-  "vars": { "MATCHDAY_DATA_MODE": "live" },
+  "vars": {
+    "MATCHDAY_DATA_MODE": "live",
+    "PUBLIC_SITE_URL": "https://telodije.tendo.ar",
+  },
   "d1_databases": [
     {
       "binding": "DB",
@@ -23,7 +26,10 @@
     "preview": {
       "name": "matchday-jobs-preview",
       "triggers": { "crons": [] },
-      "vars": { "MATCHDAY_DATA_MODE": "live" },
+      "vars": {
+        "MATCHDAY_DATA_MODE": "live",
+        "PUBLIC_SITE_URL": "https://matchday-preview.jolyyjhon.workers.dev",
+      },
       "d1_databases": [
         {
           "binding": "DB",

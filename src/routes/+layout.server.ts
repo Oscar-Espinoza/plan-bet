@@ -1,18 +1,19 @@
+import { productName } from "#lib/shared/brand";
 import { env } from "cloudflare:workers";
 import { appBaseUrl } from "#lib/server/email";
 import { isAuthConfigured, requireAccount } from "#lib/server/auth";
 import { loadAccountChipMetrics } from "#lib/server/data/credits";
 import { getTranslation } from "#lib/server/locale";
 import { MAINTENANCE_MESSAGE } from "#lib/server/maintenance";
-import spanish from "#lib/shared/messages.es.json";
+
 import type { LayoutServerLoad } from "./$types";
 
 const DESCRIPTION =
-  "Practice your calls on real upcoming Real Madrid, Barcelona, Yankees, and Red Sox fixtures: source-backed context, an AI buddy that reads the same facts, and a free-to-play bet simulator on fictional credits. Browsing needs no account. Not a sportsbook.";
+  "Make picks with friends, then compare comments before and after the game. Fictional credits only.";
 const OG_DESCRIPTION =
   "Real fixtures. Your call. Practice on fictional credits with source-backed context.";
 const TWITTER_DESCRIPTION =
-  "A sports preparation workspace. Browsing needs no account. Not a sportsbook.";
+  "Soccer and baseball picks with friends. Fictional credits only.";
 
 function siteUrl(): string {
   try {
@@ -55,13 +56,13 @@ export const load: LayoutServerLoad = async (event) => {
     zone: event.locals.zone,
     requestTime: event.locals.requestTime,
     siteUrl: siteUrl(),
-    spanish: event.locals.locale === "es" ? spanish : null,
-    title: t("Matchday Plan — Practice your calls"),
+
+    title: t("{p0} — Practice your calls", { p0: productName }),
     description: t(DESCRIPTION),
     ogDescription: t(OG_DESCRIPTION),
     twitterDescription: t(TWITTER_DESCRIPTION),
     maintenance: event.locals.maintenance,
-    maintenanceMessage: t(MAINTENANCE_MESSAGE),
+    maintenanceMessage: t(MAINTENANCE_MESSAGE, { p0: productName }),
     account: {
       authConfigured,
       ...accountChip,

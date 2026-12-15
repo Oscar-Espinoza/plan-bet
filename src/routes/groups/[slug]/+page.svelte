@@ -65,6 +65,7 @@
     {#snippet overview()}
       <div class="group-overview">
         <GroupActivity
+          slug={data.slug}
           entries={data.leaderboard}
           fixtures={data.upcoming}
           matches={data.recentActivity}

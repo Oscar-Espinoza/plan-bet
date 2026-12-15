@@ -1,18 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "matchday",
-  "main": ".svelte-kit/cloudflare/_worker.js",
+  "main": "workers/site.mjs",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "binding": "ASSETS",
+    "run_worker_first": true,
     "directory": ".svelte-kit/cloudflare",
   },
   "observability": { "enabled": true },
   "vars": {
     "MATCHDAY_DATA_MODE": "live",
     "MATCHDAY_MAINTENANCE": "0",
-    "PUBLIC_SITE_URL": "https://matchday.tendo.ar",
+    "PUBLIC_SITE_URL": "https://telodije.tendo.ar",
   },
   "d1_databases": [
     {
@@ -28,7 +29,10 @@
   "services": [
     { "binding": "JOBS", "service": "matchday-jobs", "entrypoint": "Jobs" },
   ],
-  "routes": [{ "pattern": "matchday.tendo.ar", "custom_domain": true }],
+  "routes": [
+    { "pattern": "telodije.tendo.ar", "custom_domain": true },
+    { "pattern": "matchday.tendo.ar", "custom_domain": true },
+  ],
   "env": {
     "local": {
       "name": "matchday-local",

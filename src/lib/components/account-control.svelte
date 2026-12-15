@@ -1,5 +1,19 @@
 <script lang="ts">
-  import Coins from "@lucide/svelte/icons/coins";
+  import Sheet from "./sheet.svelte";
+  import CalendarDays from "@lucide/svelte/icons/calendar-days";
+  import UsersRound from "@lucide/svelte/icons/users-round";
+  import CircleUserRound from "@lucide/svelte/icons/circle-user-round";
+  import Settings from "@lucide/svelte/icons/settings";
+  import BookOpen from "@lucide/svelte/icons/book-open";
+  import LanguageSwitch from "./language-switch.svelte";
+  let open = $state(false);
+  const links = [
+    { href: "/", label: "Games", icon: CalendarDays },
+    { href: "/groups", label: "My groups", icon: UsersRound },
+    { href: "/you", label: "My profile", icon: CircleUserRound },
+    { href: "/rules", label: "Rules", icon: BookOpen },
+    { href: "/you?tab=settings", label: "Settings", icon: Settings },
+  ];
   import { accountChip } from "#lib/state/account-chip.svelte";
   import NavigationLink from "./fast-link/navigation-link.svelte";
   import { DURATION, fade } from "./motion";
@@ -73,27 +87,46 @@
       {i18n.t("Sign in")}
     </Button>
   {:else}
-    <NavigationLink
-      class="account-standing"
-      href="/you"
-      aria-label={i18n.t(
-        "Balance {p0} credits, record {p1} won {p2} lost{p3}",
-        {
-          p0: formattedBalance,
-          p1: won,
-          p2: lost,
-          p3:
-            openCount > 0
-              ? i18n.t(", {p0} open wagers", { p0: openCount })
-              : "",
-        },
-      )}
+    <button
+      class="who"
+      aria-label={i18n.t("Open menu")}
+      onclick={() => (open = true)}
+      ><span bind:this={balanceNode}>{formattedBalance}</span><CircleUserRound
+        size={29}
+      /></button
     >
-      <Coins aria-hidden="true" size={18} />
-      <span bind:this={balanceNode}>{formattedBalance}</span>
-      <small class="account-control-detail">
-        {record}{i18n.t(openSuffix)}
-      </small>
-    </NavigationLink>
+    {#if open}
+      <Sheet title={i18n.t("Menu")} close={() => (open = false)}>
+        <p class="fine-print">
+          {formattedBalance}
+          {i18n.t("credits")} · {record}{openSuffix}
+        </p>
+        {#each links as link (link.href)}
+          {@const Icon = link.icon}
+          <NavigationLink
+            href={link.href}
+            class="settings-row"
+            onclick={() => (open = false)}
+            ><span class="menu-label"
+              ><Icon size={20} />{i18n.t(link.label)}</span
+            ></NavigationLink
+          >
+        {/each}
+        <div class="settings-row">{i18n.t("Language")}<LanguageSwitch /></div>
+      </Sheet>
+    {/if}
   {/if}
 {/if}
+
+<style>
+  .who,
+  .menu-label {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 44px;
+  }
+  .who {
+    font: 500 14px var(--font-mono);
+  }
+</style>

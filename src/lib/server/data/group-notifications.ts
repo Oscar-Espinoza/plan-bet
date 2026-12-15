@@ -1,3 +1,4 @@
+import { productName } from "#lib/shared/brand";
 import type { WagerOutcome } from "../domain/contracts";
 import { appBaseUrl, sendEmail } from "../email";
 import { logEvent } from "../logger";
@@ -39,7 +40,7 @@ export async function notifyGroupWagerPlaced(input: {
             "",
             `See the group: ${link}`,
             "",
-            "Matchday Plan is free-to-play. Credits are fictional and cannot be withdrawn.",
+            `${productName} is free-to-play. Credits are fictional and cannot be withdrawn.`,
           ].join("\n"),
         }),
       ),
@@ -116,7 +117,7 @@ export async function notifyGroupSettlements(
               "",
               `Standings: ${baseUrl}/groups/${group.slug}`,
               "",
-              "Matchday Plan is free-to-play. Credits are fictional and cannot be withdrawn.",
+              `${productName} is free-to-play. Credits are fictional and cannot be withdrawn.`,
             ].join("\n"),
           }),
         ),
@@ -144,7 +145,7 @@ export async function notifyGroupInvite(input: {
   const who = input.invitedByName ?? "Someone";
   const result = await sendEmail({
     to: input.email,
-    subject: `${who} invited you to ${input.groupName} on Matchday Plan`,
+    subject: `${who} invited you to ${input.groupName} on ${productName}`,
     text: [
       `${who} invited you to place free-to-play wagers with ${input.groupName}.`,
       "",

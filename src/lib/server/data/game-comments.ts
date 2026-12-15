@@ -86,7 +86,11 @@ export function eligibleCommentGroupsQuery(
   canonicalGameId: string,
 ) {
   return db
-    .selectDistinct({ groupId: wagers.groupId, groupName: groups.name })
+    .selectDistinct({
+      groupId: wagers.groupId,
+      groupName: groups.name,
+      groupSlug: groups.slug,
+    })
     .from(wagers)
     .innerJoin(groups, eq(groups.id, wagers.groupId))
     .innerJoin(
@@ -277,6 +281,13 @@ export async function postComment(input: {
 
   let parentCommentId: string | null = null;
   if (input.parentCommentId) {
+    // Do not reveal whether a target exists to an ineligible reader.
+    if (
+      !(await db.get(
+        sql`select 1 from group_members m join wagers w on w.group_id=m.group_id and w.user_id=m.user_id where m.group_id=${input.groupId} and m.user_id=${input.userId} and w.canonical_game_id=${input.canonicalGameId} limit 1`,
+      ))
+    )
+      return { ok: false, reason: "not_eligible" };
     const [target] = await db
       .select()
       .from(gameComments)
@@ -288,7 +299,8 @@ export async function postComment(input: {
         ),
       )
       .limit(1);
-    if (!target) return { ok: false, reason: "invalid_parent" };
+    if (!target || target.userId === input.userId)
+      return { ok: false, reason: "invalid_parent" };
     parentCommentId = target.parentCommentId ?? target.id;
     if (target.parentCommentId) {
       const [root] = await db

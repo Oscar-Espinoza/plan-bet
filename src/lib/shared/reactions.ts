@@ -18,6 +18,7 @@ export const symbols: Record<ReactionKind, string> = {
   shame: "🫣",
   slander: "🤣",
 };
+// Persisted GIF IDs are the array indices. Append only.
 export const stickers = [
   "TE LO DIJE",
   "¡GOOOL!",

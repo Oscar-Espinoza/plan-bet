@@ -92,6 +92,7 @@ function createAuth() {
   return betterAuth({
     secret,
     baseURL: siteBaseUrl(),
+    trustedOrigins: [siteBaseUrl()],
     database: drizzleAdapter(getDatabase(), {
       provider: "sqlite",
       schema,

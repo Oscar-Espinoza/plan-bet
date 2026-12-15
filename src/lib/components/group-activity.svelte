@@ -27,12 +27,14 @@
   };
 
   let {
+    slug,
     matches,
     fixtures,
     entries,
     members,
     viewerId,
   }: {
+    slug: string;
     matches: GroupMatchActivity[];
     fixtures: GroupUpcomingFixture[];
     entries: Standing[];
@@ -191,7 +193,7 @@
             class={viewerIn
               ? "button button-secondary button-sm group-upcoming-cta"
               : "button button-sm group-upcoming-cta"}
-            href="/games/{fixture.game.id}"
+            href="/games/{fixture.game.id}?group={slug}"
           >
             {i18n.t(viewerIn ? "View bets" : "Bet")}
             <ChevronRight aria-hidden="true" size={16} />
@@ -227,7 +229,7 @@
             </div>
             <NavigationLink
               class="group-match-teams"
-              href="/games/{first.routeId}"
+              href="/games/{first.routeId}?group={slug}"
             >
               {#if game}
                 {#each ["home", "away"] as side (side)}
@@ -320,7 +322,7 @@
             {/if}
             <NavigationLink
               class="group-discussion-link"
-              href="/games/{first.routeId}?discussion=1#group-discussion"
+              href="/games/{first.routeId}?group={slug}#group-discussion"
             >
               <MessageCircle size={17} aria-hidden="true" />
               {i18n.t("Match & comments")}

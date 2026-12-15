@@ -1,3 +1,4 @@
+import { productName } from "#lib/shared/brand";
 import { error } from "@sveltejs/kit";
 import { isAuthConfigured, requireAccount } from "#lib/server/auth";
 import {
@@ -34,13 +35,17 @@ import type { WagerPanelData } from "#lib/shared/wager-view";
 import type { PageServerLoad } from "./$types";
 
 const DESCRIPTION =
-  "Practice your calls on real upcoming Real Madrid, Barcelona, Yankees, and Red Sox fixtures: source-backed context, an AI buddy that reads the same facts, and a free-to-play bet simulator on fictional credits. Browsing needs no account. Not a sportsbook.";
+  "Make picks with friends, then compare comments before and after the game. Fictional credits only.";
 
 type SignedInGameBundle = {
   wagering: WagerPanelData;
   game: Awaited<ReturnType<typeof readGameForWager>>;
   gameWagers: Wager[];
-  eligibleGroups: { groupId: string | null; groupName: string }[];
+  eligibleGroups: {
+    groupId: string | null;
+    groupName: string;
+    groupSlug: string;
+  }[];
 };
 
 /**
@@ -60,6 +65,7 @@ async function loadSignedInBundle(
         state: { kind: "unavailable" },
         wagers: [],
         groupPicks: [],
+        matchGroups: [],
       },
       game: undefined,
       gameWagers: [],
@@ -109,7 +115,11 @@ async function loadSignedInBundle(
       kind: "open",
       markets: marketsFor(game.sport),
       balance: summary.balance,
-      groups: groups.map((group) => ({ id: group.id, name: group.name })),
+      groups: groups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        slug: group.slug,
+      })),
       byMarket: record.byMarket,
     };
   } else {
@@ -132,6 +142,24 @@ async function loadSignedInBundle(
     hydrateJoinedWager(row, summaryCache),
   );
   const groupPicks = hydrateGroupWagerPicks(groupPickRows);
+  const matchGroups = new Map<
+    string,
+    { id: string; name: string; slug: string }
+  >();
+  for (const group of eligibleGroups)
+    if (group.groupId)
+      matchGroups.set(group.groupId, {
+        id: group.groupId,
+        name: group.groupName,
+        slug: group.groupSlug,
+      });
+  for (const row of groupPickRows)
+    if (row.wager.groupId)
+      matchGroups.set(row.wager.groupId, {
+        id: row.wager.groupId,
+        name: row.groupName,
+        slug: row.groupSlug,
+      });
 
   return {
     wagering: {
@@ -139,10 +167,16 @@ async function loadSignedInBundle(
       routeId,
       state,
       wagers: gameWagers.map(toSlipWager),
+      matchGroups: [...matchGroups.values()],
       groupPicks: groupPicks.map((pick) => ({
-        wager: toSlipWager(pick.wager),
+        wager: {
+          id: pick.wager.id,
+          groupId: pick.wager.groupId,
+          selectionId: pick.wager.selectionId,
+          selectionLabel: pick.wager.selectionLabel,
+          stake: pick.wager.stake,
+        },
         userName: pick.userName,
-        groupName: pick.groupName,
       })),
     },
     game,
@@ -179,6 +213,7 @@ async function loadSocialDiscussion(
   );
 
   return {
+    viewerId: userId,
     threads: threads.map((thread) => ({
       groupId: thread.groupId,
       groupName: thread.groupName,
@@ -216,7 +251,7 @@ export const load: PageServerLoad = async (event) => {
     home: game.homeTeam,
     away: game.awayTeam,
     routeId: id,
-    title: `${game.awayTeam} at ${game.homeTeam} · Matchday Plan`,
+    title: `${game.awayTeam} at ${game.homeTeam} · ${productName}`,
     description: t(DESCRIPTION),
   };
 

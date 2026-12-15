@@ -5,6 +5,9 @@ import type { WagerClosedReason } from "./wager-copy";
 export type SlipWager = {
   id: string;
   routeId: string;
+  groupId?: string;
+  groupName?: string;
+  groupSlug?: string;
   selectionId: string;
   selectionLabel: string;
   marketLabel: string;
@@ -37,7 +40,7 @@ export type WagerPanelState =
       kind: "open";
       markets: Market[];
       balance: number;
-      groups: { id: string; name: string }[];
+      groups: { id: string; name: string; slug: string }[];
       byMarket: RecordSliceView[];
     };
 
@@ -46,10 +49,13 @@ export type WagerPanelData = {
   routeId: string;
   state: WagerPanelState;
   wagers: SlipWager[];
+  matchGroups: { id: string; name: string; slug: string }[];
   groupPicks: {
-    wager: SlipWager;
+    wager: Pick<
+      SlipWager,
+      "id" | "groupId" | "selectionId" | "selectionLabel" | "stake"
+    >;
     userName: string | null;
-    groupName: string;
   }[];
 };
 

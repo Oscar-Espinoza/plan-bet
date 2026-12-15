@@ -7,7 +7,7 @@
   import { useTranslation } from "../language.svelte";
   import LocalDateTime from "../local-date-time.svelte";
   import { accountChip } from "#lib/state/account-chip.svelte";
-  import { matchday } from "#lib/state/store.svelte";
+
   import {
     MIN_STAKE,
     inMarketCategory,
@@ -32,9 +32,15 @@
 
   let {
     data,
+    preferred,
+    onPlaced,
+    onConfirm,
     matchup,
   }: {
     data: WagerPanelData;
+    preferred: string;
+    onConfirm: () => void;
+    onPlaced: (id: string) => void;
     matchup?: { home: string; away: string };
   } = $props();
 
@@ -97,7 +103,7 @@
 
   let stakeText = $state(String(MIN_STAKE));
   const stake = $derived(Number.parseInt(stakeText, 10) || 0);
-  let groupId = $state("");
+  let groupId = $state(untrack(() => preferred));
   let confirmation = $state("");
   let error = $state("");
   let pending = $state(false);
@@ -136,16 +142,6 @@
     const node = confirmationNode;
     if (!confirmation || !node) return;
     node.focus({ preventScroll: true });
-    // The tour bar is fixed over the viewport bottom. A confirmation makes
-    // the slip taller than the gap above that bar; scroll the document so
-    // the place button stays clear of it.
-    const bar = node.closest(".bet-bar");
-    if (!bar) return;
-    const tourTop =
-      document.querySelector(".tour-bar")?.getBoundingClientRect().top ??
-      window.innerHeight;
-    const bottom = bar.getBoundingClientRect().bottom;
-    if (bottom > tourTop) window.scrollBy(0, bottom - tourTop + 8);
   });
 
   function marketHeading(item: Market) {
@@ -162,7 +158,7 @@
     confirmation = "";
     armed = undefined;
     stakeText = String(MIN_STAKE);
-    groupId = "";
+    groupId = preferred;
     error = "";
   }
 
@@ -259,7 +255,8 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!market || !selection || pending || insufficientCredits) return;
+    if (!market || !selection || pending || confirmation || insufficientCredits)
+      return;
     if (!stakeEntered) return;
     pending = true;
     // Price is echoed for the server's price_moved check. Potential return
@@ -311,10 +308,12 @@
         p3: result.balance,
       },
     );
-    matchday.advanceTour(2);
+    placedGroup = request.groupId ?? "";
+    onConfirm();
     void refreshAll();
   }
 
+  let placedGroup = $state("");
   function done() {
     placement = null;
     if (leaving) return;
@@ -323,6 +322,7 @@
       leaving = false;
       cancelLeave = null;
       reset();
+      onPlaced(placedGroup);
     });
   }
 
@@ -472,22 +472,7 @@
           {i18n.t(reaction.label)}.
         </p>
       {/if}
-      {#if groups.length > 0}
-        <label class="bet-group">
-          <span class="field-label">{i18n.t("Place")}</span>
-          <select
-            id="wager-group"
-            class="field"
-            value={groupId}
-            onchange={(event) => (groupId = event.currentTarget.value)}
-          >
-            <option value="">{i18n.t("Alone")}</option>
-            {#each groups as group (group.id)}
-              <option value={group.id}>{i18n.t("With")} {group.name}</option>
-            {/each}
-          </select>
-        </label>
-      {:else}
+      {#if !groups.length}
         <p class="fine-print">
           {i18n.t("Betting with friends?")}
           <NavigationLink href="/groups/new"
@@ -535,7 +520,7 @@
           </Banner>
         {/if}
       </div>
-      {#if market && selection}
+      {#if market && selection && !confirmation}
         <div class="bet-bar-pick">
           <span>
             <strong>{i18n.t(namedSelection(market, selection, matchup))}</strong
@@ -544,6 +529,23 @@
           </span>
           <b>{i18n.formatNumber(selection.price, 2)}</b>
         </div>
+        {#if groups.length > 0}
+          <label class="bet-group">
+            <span class="sr-only">{i18n.t("Place")}</span>
+            <select
+              id="wager-group"
+              disabled={pending}
+              class="field"
+              value={groupId}
+              onchange={(event) => (groupId = event.currentTarget.value)}
+            >
+              <option value="">{i18n.t("Alone")}</option>
+              {#each groups as group (group.id)}
+                <option value={group.id}>{i18n.t("With")} {group.name}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
         <div class="bet-bar-stake">
           <label class="sr-only" for="wager-stake">{i18n.t("Stake")}</label>
           <input
@@ -651,19 +653,5 @@
         </div>
       {/each}
     </div>
-  {/if}
-
-  {#if view.groupPicks.length > 0}
-    <details class="mp-aside">
-      <summary>{i18n.t("Group picks on this game")}</summary>
-      <div class="side-form">
-        {#each view.groupPicks as pick (pick.wager.id)}
-          <p class="fine-print">
-            {pick.groupName} — {pick.userName ?? i18n.t("A member")}: {pick
-              .wager.stake} · {i18n.t(wagerSelectionLabel(pick.wager))}
-          </p>
-        {/each}
-      </div>
-    </details>
   {/if}
 </section>

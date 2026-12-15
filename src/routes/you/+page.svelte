@@ -9,19 +9,14 @@
   import LanguageSwitch from "#lib/components/language-switch.svelte";
   import { useTranslation } from "#lib/components/language.svelte";
   import ResetBankroll from "#lib/components/reset-bankroll.svelte";
-  import SectionTabs from "#lib/components/section-tabs.svelte";
+  import Settings from "@lucide/svelte/icons/settings";
   import Button from "#lib/components/ui/button.svelte";
-  import Card from "#lib/components/ui/card.svelte";
-  import StatusTag from "#lib/components/ui/status-tag.svelte";
+
   import type { PageData } from "./$types";
 
   let { data }: { data: PageData } = $props();
   const i18n = useTranslation();
 
-  const openShown = $derived(data.status === "ready" ? data.open : undefined);
-  const settledShown = $derived(
-    data.status === "ready" ? data.settled : undefined,
-  );
   const historyShown = $derived(
     data.status === "ready" ? data.history : undefined,
   );
@@ -50,17 +45,6 @@
     data.status === "ready"
       ? [
           {
-            id: "you-sport",
-            name: "sport",
-            label: "Sport",
-            value: data.filters.sport,
-            options: [
-              ["all", "All sports"],
-              ["soccer", "Soccer"],
-              ["baseball", "Baseball"],
-            ],
-          },
-          {
             id: "you-outcome",
             name: "outcome",
             label: "Outcome",
@@ -68,6 +52,7 @@
             options: [
               ["all", "All outcomes"],
               ["open", "Open"],
+              ["settled", "Settled"],
               ["won", "Won"],
               ["lost", "Lost"],
               ["void", "Void"],
@@ -139,245 +124,107 @@
     </div>
   </section>
 {:else}
-  <header class="page-heading">
-    <Breadcrumb items={[{ label: i18n.t("You") }]} />
-    <div>
-      <p class="eyebrow">
-        {data.name ?? data.email ?? i18n.t("Free-to-play record")}
-      </p>
-      <h1 class="display-title">{i18n.t("Where you stand")}</h1>
-      {#await data.summary}
-        <div
-          class="standing-lead standing-lead-loading"
-          role="status"
-          aria-label={i18n.t("Loading…")}
-        ></div>
-      {:then summary}
-        <div class="standing-lead">
+  <div class="profile">
+    <header>
+      <h1 class="display-title">{i18n.t("My profile")}</h1>
+      <NavigationLink
+        href={data.tab === "settings" ? "/you" : "/you?tab=settings"}
+        aria-label={i18n.t(data.tab === "settings" ? "Close" : "Settings")}
+        ><Settings size={22} /></NavigationLink
+      >
+    </header>
+    {#if data.tab === "settings"}{@render settingsPanel()}{:else}
+      {@const summary = data.summary}
+      <section class="identity">
+        <h2>
+          <span
+            >{(data.name ?? data.email ?? "?").slice(0, 2).toUpperCase()}</span
+          >{data.name ?? data.email}
+        </h2>
+        <small>{i18n.t("Fictional credits")}</small>
+        {#key summary.balance}<strong
+            >{i18n.formatNumber(summary.balance)}</strong
+          >{/key}
+        <div class="numbers">
           <div>
-            <p class="eyebrow">{i18n.t("Balance")}</p>
-            <p class="standing-figure">
-              {i18n.formatNumber(summary.balance)}
-              <small>{i18n.t("credits")}</small>
-            </p>
+            {i18n.t("Wins")}<b>{summary.won} / {summary.won + summary.lost}</b>
           </div>
           <div>
-            <p class="eyebrow">{i18n.t("Record")}</p>
-            <p class="standing-figure standing-figure-minor">
-              {summary.won}{i18n.t("W")}
-              {summary.lost}{i18n.t("L")}
-              {summary.voided}{i18n.t("V")}
-            </p>
-          </div>
-          <div>
-            <p class="eyebrow">{i18n.t("Accuracy")}</p>
-            <p class="standing-figure standing-figure-minor">
-              {i18n.t(hitRateLabel(summary.won, summary.lost))}
-            </p>
-          </div>
-          <div>
-            <p class="eyebrow">{i18n.t("Net")}</p>
-            <p
-              class="standing-figure standing-figure-minor"
-              data-tone={summary.net > 0
-                ? "up"
-                : summary.net < 0
-                  ? "down"
-                  : undefined}
+            {i18n.t("Accuracy")}<b
+              >{i18n.t(hitRateLabel(summary.won, summary.lost))}</b
             >
-              {summary.net > 0 ? "+" : ""}{i18n.formatNumber(summary.net)}
-            </p>
+          </div>
+          <div>
+            {i18n.t("Net")}<b
+              >{summary.net > 0 ? "+" : ""}{i18n.formatNumber(summary.net)}</b
+            >
           </div>
         </div>
-      {/await}
-      <p class="page-description">
-        {i18n.t("Fictional credits, house prices, never real money.")}
-      </p>
-    </div>
-  </header>
-
-  <SectionTabs
-    label="Account sections"
-    initial={data.tab}
-    panels={[
-      { key: "overview", label: "Overview", content: overviewPanel },
-      { key: "bets", label: "Wagers", content: betsPanel },
-      { key: "settings", label: "Settings", content: settingsPanel },
-    ]}
-  />
+      </section>
+      <h2>{i18n.t("My picks")}</h2>
+      <nav class="slate-filters" aria-label={i18n.t("Picks")}>
+        {#each [["all", "All"], ["open", "Open"], ["settled", "Settled"]] as [id, title] (id)}
+          <NavigationLink
+            class={"slate-chip " +
+              (data.filters.outcome === id ? "slate-chip-active" : "")}
+            aria-current={data.filters.outcome === id ? "page" : undefined}
+            scroll={false}
+            href={"/you?tab=bets&outcome=" + id}>{i18n.t(title)}</NavigationLink
+          >
+        {/each}
+      </nav>
+      {#key data.filters.outcome}<div class="results">
+          {@render betsPanel()}
+        </div>{/key}
+    {/if}
+  </div>
 {/if}
-
-{#snippet overviewPanel()}
-  {#if data.status === "ready"}
-    <div class="section-grid">
-      {#if openShown}
-        {@const open = openShown}
-        <div>
-          <Card titleId="open-wagers-heading">
-            {#snippet title()}{i18n.t("Open wagers")}{/snippet}
-            {#snippet headerExtra()}
-              {#if open.count > 5}
-                <NavigationLink
-                  class="card-link"
-                  href="/you?tab=bets&outcome=open"
-                >
-                  {i18n.t("See all")} ({open.count})
-                  <ChevronRight aria-hidden="true" size={16} />
-                </NavigationLink>
-              {:else}
-                <StatusTag>{open.count} {i18n.t("open")}</StatusTag>
-              {/if}
-            {/snippet}
-            <BetsHistory
-              compact
-              items={open.items}
-              emptyState={{
-                title: "No open wagers",
-                copy: "Place a free-to-play wager from a game page to see it here.",
-              }}
-            />
-          </Card>
-        </div>
-      {:else}
-        <div
-          class="panel loading-panel"
-          role="status"
-          aria-label={i18n.t("Loading…")}
-        ></div>
-      {/if}
-
-      {#if settledShown}
-        {@const settled = settledShown}
-        <div>
-          <Card titleId="just-settled-heading">
-            {#snippet title()}{i18n.t("Just settled")}{/snippet}
-            {#snippet headerExtra()}
-              <NavigationLink class="card-link" href="/you?tab=bets">
-                {i18n.t("History")}
-                <ChevronRight aria-hidden="true" size={16} />
-              </NavigationLink>
-            {/snippet}
-            <BetsHistory
-              compact
-              items={settled.items}
-              emptyState={{
-                title: "Nothing settled yet",
-                copy: "Settled wagers land here once a game finishes.",
-              }}
-            />
-          </Card>
-        </div>
-      {:else}
-        <div
-          class="panel loading-panel"
-          role="status"
-          aria-label={i18n.t("Loading…")}
-        ></div>
-      {/if}
-
-      {#await data.slices}
-        <div
-          class="panel loading-panel"
-          role="status"
-          aria-label={i18n.t("Loading…")}
-        ></div>
-      {:then slices}
-        <Card titleId="slices-heading">
-          {#snippet title()}{i18n.t("Slices")}{/snippet}
-          {#if slices.bySport.length || slices.byMarket.length}
-            <table class="slice-table">
-              <thead>
-                <tr>
-                  <th scope="col" class="sr-only">{i18n.t("Slice")}</th>
-                  <th scope="col">{i18n.t("W")}</th>
-                  <th scope="col">{i18n.t("L")}</th>
-                  <th scope="col">{i18n.t("V")}</th>
-                  <th scope="col" aria-label={i18n.t("Hit rate")}>%</th>
-                </tr>
-              </thead>
-              {#if slices.bySport.length > 0}
-                <tbody>
-                  <tr class="slice-group">
-                    <th scope="rowgroup" colspan="5">{i18n.t("By sport")}</th>
-                  </tr>
-                  {#each slices.bySport as slice (slice.key)}
-                    <tr>
-                      <th scope="row">{i18n.t(slice.label)}</th>
-                      <td>{slice.won}</td>
-                      <td>{slice.lost}</td>
-                      <td>{slice.voided}</td>
-                      <td>{i18n.t(hitRateLabel(slice.won, slice.lost))}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              {/if}
-              {#if slices.byMarket.length > 0}
-                <tbody>
-                  <tr class="slice-group">
-                    <th scope="rowgroup" colspan="5">{i18n.t("By market")}</th>
-                  </tr>
-                  {#each slices.byMarket as slice (slice.key)}
-                    <tr>
-                      <th scope="row">{i18n.t(slice.label)}</th>
-                      <td>{slice.won}</td>
-                      <td>{slice.lost}</td>
-                      <td>{slice.voided}</td>
-                      <td>{i18n.t(hitRateLabel(slice.won, slice.lost))}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              {/if}
-            </table>
-          {:else}
-            <div class="panel-body">
-              <p class="not-provided">
-                {i18n.t("No settled wagers yet.")}
-                <NavigationLink href="/"
-                  >{i18n.t("Browse the board")}</NavigationLink
-                >.
-              </p>
-            </div>
-          {/if}
-        </Card>
-      {/await}
-    </div>
-  {/if}
-{/snippet}
-
 {#snippet betsPanel()}
   {#if data.status === "ready"}
     <section class="panel" aria-labelledby="you-history-heading">
-      <div class="panel-header">
-        <h2 class="panel-title" id="you-history-heading">
-          {i18n.t("History")}
-        </h2>
-        <span class="fine-print">{i18n.t("Page")} {data.page}</span>
-      </div>
-      <form
-        method="get"
-        aria-label={i18n.t("Filter wager history")}
-        class="filter-bar"
-      >
-        <input type="hidden" name="tab" value="bets" />
-        {#each selects as select (select.id)}
-          <div>
-            <label for={select.id} class="field-label"
-              >{i18n.t(select.label)}</label
-            >
-            <select
-              id={select.id}
-              name={select.name}
-              class="control-select"
-              value={select.value}
-            >
-              {#each select.options as [value, label] (value)}
-                <option {value}>{i18n.t(label)}</option>
-              {/each}
-            </select>
-          </div>
-        {/each}
-        <Button type="submit" size="sm">{i18n.t("Apply filters")}</Button>
-      </form>
+      <details>
+        <summary id="you-history-heading">
+          {i18n.t("Filter wager history")}</summary
+        >
+        <form
+          method="get"
+          aria-label={i18n.t("Filter wager history")}
+          class="filter-bar"
+        >
+          <input type="hidden" name="tab" value="bets" />
+          <fieldset>
+            <legend class="field-label">{i18n.t("Sport")}</legend
+            >{#each [["all", "All"], ["soccer", "Soccer"], ["baseball", "Baseball"]] as [value, title] (value)}
+              <label
+                ><input
+                  type="radio"
+                  name="sport"
+                  {value}
+                  checked={data.filters.sport === value}
+                />{i18n.t(title)}</label
+              >
+            {/each}
+          </fieldset>
+          {#each selects as select (select.id)}
+            <div>
+              <label for={select.id} class="field-label"
+                >{i18n.t(select.label)}</label
+              >
+              <select
+                id={select.id}
+                name={select.name}
+                class="control-select"
+                value={select.value}
+              >
+                {#each select.options as [value, label] (value)}
+                  <option {value}>{i18n.t(label)}</option>
+                {/each}
+              </select>
+            </div>
+          {/each}
+          <Button type="submit" size="sm">{i18n.t("Apply filters")}</Button>
+        </form>
+      </details>
       {#if historyShown}
         {@const history = historyShown}
         {@const filtersActive =
@@ -398,34 +245,36 @@
                   copy: "Place a free-to-play wager from a game page to see your history here.",
                 }}
           />
-          <div class="panel-body flex items-center justify-between">
-            {#if data.page > 1}
-              <Button
-                href={historyHref(data.page - 1)}
-                variant="secondary"
-                size="sm"
-              >
-                {i18n.t("Prev")}
-              </Button>
-            {:else}
-              <Button variant="secondary" size="sm" disabled
-                >{i18n.t("Prev")}</Button
-              >
-            {/if}
-            {#if history.hasMore}
-              <Button
-                href={historyHref(data.page + 1)}
-                variant="secondary"
-                size="sm"
-              >
-                {i18n.t("Next")}
-              </Button>
-            {:else}
-              <Button variant="secondary" size="sm" disabled
-                >{i18n.t("Next")}</Button
-              >
-            {/if}
-          </div>
+          {#if data.page > 1 || history.hasMore}<div
+              class="panel-body flex items-center justify-between"
+            >
+              {#if data.page > 1}
+                <Button
+                  href={historyHref(data.page - 1)}
+                  variant="secondary"
+                  size="sm"
+                >
+                  {i18n.t("Prev")}
+                </Button>
+              {:else}
+                <Button variant="secondary" size="sm" disabled
+                  >{i18n.t("Prev")}</Button
+                >
+              {/if}
+              {#if history.hasMore}
+                <Button
+                  href={historyHref(data.page + 1)}
+                  variant="secondary"
+                  size="sm"
+                >
+                  {i18n.t("Next")}
+                </Button>
+              {:else}
+                <Button variant="secondary" size="sm" disabled
+                  >{i18n.t("Next")}</Button
+                >
+              {/if}
+            </div>{/if}
         </div>
       {:else}
         <div
@@ -451,10 +300,7 @@
           <span>{i18n.t("Rules")}</span>
           <ChevronRight aria-hidden="true" size={18} />
         </NavigationLink>
-        <NavigationLink class="settings-row" href="/system">
-          <span>{i18n.t("System")}</span>
-          <ChevronRight aria-hidden="true" size={18} />
-        </NavigationLink>
+
         <div class="settings-row">
           <span>{i18n.t("Language")}</span>
           <LanguageSwitch />
@@ -484,3 +330,89 @@
     </section>
   {/if}
 {/snippet}
+
+<style>
+  .profile {
+    max-width: 680px;
+    margin: auto;
+  }
+  .profile header,
+  .identity h2 {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+    overflow-wrap: anywhere;
+  }
+  .profile header {
+    justify-content: space-between;
+  }
+  .identity {
+    border-radius: 18px;
+    background: var(--slat);
+    border: 1px solid var(--rule);
+    padding: 18px;
+    margin-bottom: 24px;
+  }
+  h2 {
+    font: 730 22px var(--font-display);
+    letter-spacing: -0.035em;
+  }
+  .identity h2 span {
+    border-radius: 50%;
+    width: 54px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+    background: var(--rule-strong);
+    flex: none;
+    font-size: 18px;
+  }
+  .identity strong {
+    display: block;
+    font: 500 38px var(--font-mono);
+    margin: 4px 0 18px;
+  }
+  .numbers {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding-top: 15px;
+    border-top: 1px solid var(--rule);
+    text-align: center;
+  }
+  .numbers > div + div {
+    border-left: 1px solid var(--rule);
+  }
+  .numbers,
+  small,
+  summary {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .numbers b {
+    display: block;
+    color: var(--chalk);
+    font: 500 16px var(--font-mono);
+    margin-top: 6px;
+  }
+  summary {
+    padding: 12px 16px;
+    cursor: pointer;
+  }
+  fieldset label {
+    font-size: 13px;
+    margin-right: 8px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .results,
+    .identity strong {
+      animation: change 0.22s var(--ease);
+    }
+    @keyframes change {
+      from {
+        opacity: 0.35;
+        transform: translateY(6px);
+      }
+    }
+  }
+</style>

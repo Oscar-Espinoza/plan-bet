@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0eb231f0-872f-4494-8341-05333726f9cc",
+  "id": "4c0f87d8-3400-4875-a05d-db6a450d7498",
   "prevId": "e3e0d353-11bc-4f63-8b9a-51d2cbdecdb7",
   "tables": {
     "account": {
@@ -891,10 +891,17 @@
             "canonical_game_id",
             "user_id",
             "phase",
-            "reply_to_comment_id"
+            "coalesce(reply_to_comment_id, parent_comment_id)"
           ],
           "isUnique": true,
           "where": "\"game_comments\".\"parent_comment_id\" is not null"
+        },
+        "game_comments_reply_target_idx": {
+          "name": "game_comments_reply_target_idx",
+          "columns": [
+            "reply_to_comment_id"
+          ],
+          "isUnique": false
         },
         "game_comments_parent_idx": {
           "name": "game_comments_parent_idx",
@@ -2504,6 +2511,14 @@
     "columns": {}
   },
   "internal": {
-    "indexes": {}
+    "indexes": {
+      "game_comments_reply_per_target_uidx": {
+        "columns": {
+          "coalesce(reply_to_comment_id, parent_comment_id)": {
+            "isExpression": true
+          }
+        }
+      }
+    }
   }
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { productName } from "#lib/shared/brand";
+
   import { createAuthClient } from "better-auth/svelte";
   import Breadcrumb from "#lib/components/breadcrumb.svelte";
   import StatusTag from "#lib/components/ui/status-tag.svelte";
@@ -18,7 +20,7 @@
 
   const ERROR_MESSAGE: Record<string, string> = {
     OAuthAccountNotLinked:
-      "That account is already connected to a different Matchday Plan account. Sign in with the provider you used originally.",
+      "That account is already connected to another account. Sign in with the provider you used originally.",
     AccessDenied: "Sign-in was cancelled or refused by the provider.",
     Configuration: "Sign-in is misconfigured in this environment.",
   };
@@ -33,7 +35,7 @@
 </script>
 
 <svelte:head>
-  <title>{data.title} · Matchday Plan</title>
+  <title>{data.title} · {productName}</title>
 </svelte:head>
 
 <header class="page-heading">

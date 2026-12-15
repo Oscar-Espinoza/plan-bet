@@ -50,7 +50,9 @@ export const POST: RequestHandler = async (event) => {
       case "not_eligible":
         return apiFailure(
           "forbidden",
-          "You can only pin a call from the other side.",
+          "active" in body.data
+            ? "You need a wager in this group on this game to react."
+            : "You can only pin a call from the other side.",
           context,
         );
       case "already_voted":

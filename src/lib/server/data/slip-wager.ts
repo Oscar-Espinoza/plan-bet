@@ -5,6 +5,7 @@ import type { SlipWager } from "../../shared/wager-view";
 export function toSlipWager(wager: Wager): SlipWager {
   return {
     id: wager.id,
+    groupId: wager.groupId,
     routeId: wager.routeId,
     selectionId: wager.selectionId,
     selectionLabel: wager.selectionLabel,

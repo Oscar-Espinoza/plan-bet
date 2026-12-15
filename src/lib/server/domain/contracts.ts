@@ -457,7 +457,7 @@ export const gameCommentRequestSchema = z
   .object({
     groupId: z.uuid(),
     parentCommentId: z.uuid().optional(),
-    body: z.string().trim().max(280),
+    body: z.string().trim().max(280).default(""),
     gif: gifSchema.optional(),
     phase: gameCommentPhaseSchema.optional(),
   })
@@ -465,7 +465,7 @@ export const gameCommentRequestSchema = z
 export type GameCommentRequestInput = z.infer<typeof gameCommentRequestSchema>;
 
 export const commentVoteRequestSchema = z.union([
-  z.object({ kind: commentVoteKindSchema }),
-  z.object({ kind: z.enum(quickKinds), active: z.boolean() }),
+  z.strictObject({ kind: commentVoteKindSchema }),
+  z.strictObject({ kind: z.enum(quickKinds), active: z.boolean() }),
 ]);
 export type CommentVoteRequestInput = z.infer<typeof commentVoteRequestSchema>;

@@ -65,7 +65,8 @@
         <div class="bet-row-main">
           <NavigationLink
             class="bet-row-match"
-            href={`/games/${wager.routeId}`}
+            href={`/games/${wager.routeId}` +
+              (wager.groupSlug ? "?group=" + wager.groupSlug : "")}
           >
             {wager.matchup}
           </NavigationLink>
@@ -74,7 +75,7 @@
             <span> · {i18n.t(wager.marketLabel)}</span>
           </span>
           <span class="bet-row-meta">
-            <span>{i18n.t(wager.competition)}</span>
+            <span>{wager.groupName ?? i18n.t(wager.competition)}</span>
             <span>{i18n.t("Odds")} {i18n.formatNumber(wager.price, 2)}</span>
             <span>{i18n.t("Stake")} {i18n.formatNumber(wager.stake)}</span>
             {#if result}
@@ -96,7 +97,7 @@
             data-tone={net === undefined ? "open" : net > 0 ? "up" : "down"}
           >
             {net === undefined
-              ? "—"
+              ? wager.stake + " cr"
               : `${net > 0 ? "+" : ""}${i18n.formatNumber(net)}`}
           </strong>
         </div>

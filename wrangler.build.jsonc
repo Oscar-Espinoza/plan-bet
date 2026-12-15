@@ -1,0 +1,7 @@
+{
+  // SvelteKit generates this module. The deploy entry handles the old host first.
+  "name": "matchday-build",
+  "main": ".svelte-kit/cloudflare/_worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": ".svelte-kit/cloudflare", "binding": "ASSETS" },
+}

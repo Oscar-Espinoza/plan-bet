@@ -12,7 +12,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "node scripts/build-og.mjs && vite build",
     "preview:cf": "wrangler dev --env preview --port 8787",
     "preview:local": "wrangler dev --env local --port 3000",
     "deploy:preview": "pnpm build && wrangler deploy --env preview",

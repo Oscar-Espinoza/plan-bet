@@ -1,13 +1,15 @@
 <script lang="ts">
-  import type { Component, Snippet } from "svelte";
+  import { productName, monogram } from "#lib/shared/brand";
+
+  import type { Snippet } from "svelte";
   import { page } from "$app/state";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-  import CircleDot from "@lucide/svelte/icons/circle-dot";
-  import UserRound from "@lucide/svelte/icons/user-round";
+  import CalendarDays from "@lucide/svelte/icons/calendar-days";
+  import CircleUserRound from "@lucide/svelte/icons/circle-user-round";
   import UsersRound from "@lucide/svelte/icons/users-round";
   import { cn } from "#lib/shared/utils";
   import { bandHeight } from "./band-height";
-  import { fullCssReady } from "./full-css";
+
   import { useTranslation } from "./language.svelte";
   import LanguageLinks from "./language-links.svelte";
   import { useNavigationPreview } from "./navigation.svelte";
@@ -17,9 +19,9 @@
   const CRUMB_SLOT_ID = "topbar-crumb";
 
   const navItems = [
-    { href: "/", label: "Games", icon: CircleDot },
-    { href: "/you", label: "You", icon: UserRound },
+    { href: "/", label: "Games", icon: CalendarDays },
     { href: "/groups", label: "Groups", icon: UsersRound },
+    { href: "/you", label: "My profile", icon: CircleUserRound },
   ];
 
   let {
@@ -33,34 +35,10 @@
   const pending = $derived(navigation?.pending ?? null);
   const pathname = $derived(pending?.pathname ?? page.url.pathname);
   const onGame = $derived(page.url.pathname.startsWith("/games/"));
-  const showTour = $derived(page.url.pathname === "/" || onGame);
-  const showBuddy = $derived(page.url.pathname !== "/" && !onGame);
-  let BuddyLauncher = $state<Component | null>(null);
-  let TourBar = $state<Component | null>(null);
-
   $effect(() => {
     void import("#lib/state/store.svelte").then(({ matchday }) => {
       matchday.hydrate();
     });
-  });
-
-  $effect(() => {
-    if (showTour && !TourBar) {
-      void import("./tour-bar.svelte").then((module) => {
-        TourBar = module.default;
-      });
-    }
-  });
-
-  $effect(() => {
-    if (showBuddy && !BuddyLauncher) {
-      void Promise.all([
-        import("./buddy-launcher.svelte"),
-        fullCssReady(),
-      ]).then(([module]) => {
-        BuddyLauncher = module.default;
-      });
-    }
   });
 
   function isCurrent(href: string) {
@@ -89,12 +67,12 @@
         <NavigationLink
           href="/"
           class="brand"
-          aria-label={i18n.t("Matchday Plan home")}
+          aria-label={i18n.t("{p0} home", { p0: productName })}
           preloadCode="off"
           preloadData="off"
         >
-          <span class="brand-mark">MP</span>
-          <span class="brand-name">Matchday Plan</span>
+          <span class="brand-mark">{monogram}</span>
+          <span class="brand-name">{productName}</span>
         </NavigationLink>
         <div id={CRUMB_SLOT_ID} class="topbar-crumb"></div>
         <nav class="topbar-nav" aria-label={i18n.t("Primary navigation")}>
@@ -147,8 +125,7 @@
               rel="noreferrer">Baseball Savant</a
             >.
             <NavigationLink href="/rules">{i18n.t("Rules")}</NavigationLink>
-            ·{gap}
-            <NavigationLink href="/system">{i18n.t("System")}</NavigationLink>
+
             · <LanguageLinks />
           </p>
           <p class="fine-print">
@@ -178,14 +155,4 @@
       </LocalLink>
     {/each}
   </nav>
-  {#if showTour && TourBar}
-    {@const Tour = TourBar}
-    <Tour />
-  {/if}
-  {#if showBuddy && BuddyLauncher}
-    {@const Launcher = BuddyLauncher}
-    <div class="buddy-launcher-slot" inert={pending ? true : undefined}>
-      <Launcher />
-    </div>
-  {/if}
 </div>

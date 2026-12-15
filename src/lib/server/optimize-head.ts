@@ -121,7 +121,7 @@ const AFTER_FIRST_PAINT = `((run) => { let frames = 0; const arm = () => { frame
  * the full sheet has been applied, so client navigation can wait instead
  * of painting with only this page's critical rules.
  */
-const FULL_CSS = `(() => { const marker = document.querySelector('link[rel="stylesheet"][disabled]'); if (!marker || document.querySelector("link[data-full-css]")) return; const link = document.createElement("link"); link.rel = "preload"; link.as = "style"; link.href = marker.href; link.setAttribute("data-full-css", ""); const ready = new Promise((resolve) => { link.addEventListener("load", () => { link.onload = null; link.rel = "stylesheet"; link.removeAttribute("as"); resolve(); }, { once: true }); link.addEventListener("error", () => resolve(), { once: true }); }); globalThis.__mpFullCss = ready; document.head.appendChild(link); })();\n\t\t\t\t\t\t`;
+const FULL_CSS = `(() => { const markers = [...document.querySelectorAll('link[rel="stylesheet"][disabled]')]; if (!markers.length || document.querySelector("link[data-full-css]")) return; globalThis.__mpFullCss = Promise.all(markers.map(marker => { const link = document.createElement("link"); link.rel = "preload"; link.as = "style"; link.href = marker.href; link.setAttribute("data-full-css", ""); const ready = new Promise((resolve) => { link.addEventListener("load", () => { link.onload = null; link.rel = "stylesheet"; link.removeAttribute("as"); resolve(); }, { once: true }); link.addEventListener("error", () => resolve(), { once: true }); }); document.head.appendChild(link); return ready; })); })();\n\t\t\t\t\t\t`;
 
 /**
  * Starts the webfonts at the first largest-contentful-paint entry. `load`

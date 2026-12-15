@@ -1,3 +1,4 @@
+import { productName } from "#lib/shared/brand";
 import {
   gameSnapshotSchema,
   gameSummarySchema,
@@ -562,8 +563,8 @@ function makeSnapshot(game: GameSummary): GameSnapshot {
       sourceObservedAt: demoGeneratedAt,
       fetchedAt: demoGeneratedAt,
       attribution: {
-        name: "Matchday Plan demo data",
-        url: "https://plan-bet.vercel.app",
+        name: `${productName} demo data`,
+        url: "https://telodije.tendo.ar",
       },
     },
   });

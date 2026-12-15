@@ -9,7 +9,7 @@ MODE="${1:?rehearse|go}"
 cd "$(dirname "$0")/../.."
 ENV_FILE="${ENV_FILE:-../plan-bet/.env.local}"
 CRON_SECRET_FILE="${CRON_SECRET_FILE:-../plan-bet-wt/prod-cron-secret}"
-SITE=https://matchday.tendo.ar
+SITE=https://telodije.tendo.ar
 VERCEL_LINK="${VERCEL_LINK:-../plan-bet/.vercel/project.json}"
 step() { printf '\n== %s\n' "$*"; }
 
