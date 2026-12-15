@@ -1,6 +1,9 @@
 <script lang="ts">
-  let { src, priority = false }: { src?: string; priority?: boolean } =
-    $props();
+  let {
+    src,
+    team,
+    priority = false,
+  }: { src?: string; team?: string; priority?: boolean } = $props();
   let failedSrc = $state<string | undefined>(undefined);
   const missing = $derived(!src || src === failedSrc);
   const localWebp = $derived(
@@ -21,7 +24,22 @@
       stroke-width="1.5"
     >
       <path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6Z" />
-      <path d="M9 12h6" />
+      <path class:with-initials={team} d="M9 12h6" />
+      {#if team}
+        <text
+          x="12"
+          y="14"
+          text-anchor="middle"
+          stroke="none"
+          fill="currentColor"
+          >{team
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((word) => word[0])
+            .join("")
+            .toUpperCase()}</text
+        >
+      {/if}
     </svg>
   {:else if localWebp}
     <picture>
@@ -53,3 +71,18 @@
     />
   {/if}
 </span>
+
+<style>
+  text {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .with-initials {
+      display: none;
+    }
+    text {
+      display: block;
+      font: 750 7px var(--font-display);
+    }
+  }
+</style>

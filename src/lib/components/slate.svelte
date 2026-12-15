@@ -195,27 +195,72 @@
   );
 </script>
 
-<div class="board" bind:this={board}>
-  <header class="board-title">
-    <h1>{i18n.t("Games")}</h1>
-    <p>{i18n.t("Play for free with fictional credits")}</p>
-  </header>
-  <nav class="slate-filters" aria-label={i18n.t("Filter by sport")}>
-    {#each FILTERS as filter (filter.value)}
-      <LocalLink
-        href={filter.href}
-        replaceHistory
-        class={cn(
-          "slate-chip",
-          selectedSport === filter.value && "slate-chip-active",
-        )}
-        aria-current={selectedSport === filter.value ? "page" : undefined}
-        onclick={(event) => selectSport(filter.value, event)}
+{#snippet matchup(game: GameSummary)}
+  <div class="game-opponent game-matchup-stacked">
+    <small class="game-competition">
+      <svg
+        aria-hidden="true"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.65"
+        stroke-linejoin="round"
       >
-        <span>{i18n.t(filter.label)}</span>
-      </LocalLink>
-    {/each}
-  </nav>
+        <circle cx="12" cy="12" r="10" />
+        {#if game.sport === "soccer"}
+          <path
+            d="m12 7 5 3-2 6H9l-2-6zM12 7V2M7 10 2.5 9M17 10l4.5-1M9 16l-3 4M15 16l3 4"
+          />
+        {:else}
+          <path
+            d="M5 5a11 11 0 0 1 0 14M19 5a11 11 0 0 0 0 14M6 10l3-1m-3 5 3 1m9-5-3-1m3 5-3 1"
+          />
+        {/if}
+      </svg>
+      {i18n.t(game.competition)}
+    </small>
+    <span class="game-team home">
+      <TeamLogo src={gameTeamLogo(game, "home")} team={game.homeTeam} />
+      <span>{game.homeTeam}</span>
+    </span>
+    <span class="game-team">
+      <TeamLogo src={gameTeamLogo(game, "away")} team={game.awayTeam} />
+      <span>{game.awayTeam}</span>
+    </span>
+    {#if game.status !== "live" && game.result}
+      <span class="game-final">
+        {i18n.t("Final")}
+        {game.result.homeScore}&ndash;{game.result.awayScore}
+      </span>
+    {/if}
+  </div>
+{/snippet}
+
+<div class="board" bind:this={board}>
+  <div class="board-controls">
+    <header class="board-title">
+      <h1>{i18n.t("Games")}</h1>
+      <p>{i18n.t("Play for free with fictional credits")}</p>
+    </header>
+    <nav class="slate-filters" aria-label={i18n.t("Filter by sport")}>
+      {#each FILTERS as filter (filter.value)}
+        <LocalLink
+          href={filter.href}
+          replaceHistory
+          class={cn(
+            "slate-chip",
+            selectedSport === filter.value && "slate-chip-active",
+          )}
+          aria-current={selectedSport === filter.value ? "page" : undefined}
+          onclick={(event) => selectSport(filter.value, event)}
+        >
+          <span>{i18n.t(filter.label)}</span>
+        </LocalLink>
+      {/each}
+    </nav>
+  </div>
 
   {#if nextUp}
     <section class="featured" inert={selectedSport !== sport}>
@@ -246,6 +291,7 @@
             <div class="next-up-team">
               <TeamLogo
                 priority
+                team={side === "home" ? nextUp.homeTeam : nextUp.awayTeam}
                 src={gameTeamLogo(nextUp, side === "home" ? "home" : "away")}
               /><b>{side === "home" ? nextUp.homeTeam : nextUp.awayTeam}</b>
             </div>
@@ -291,16 +337,7 @@
             visiblePrefetch={viewportPrefetchGames.includes(game)}
           >
             <div class="game-time">{i18n.t("LIVE")}</div>
-            <div class="game-opponent game-matchup-stacked">
-              <span class="game-team">
-                <TeamLogo src={gameTeamLogo(game, "home")} />
-                <span>{game.homeTeam}</span>
-              </span>
-              <span class="game-team">
-                <TeamLogo src={gameTeamLogo(game, "away")} />
-                <span>{game.awayTeam}</span>
-              </span>
-            </div>
+            {@render matchup(game)}
             <ChevronRight class="game-chevron" aria-hidden="true" size={18} />
           </MatchLink>
         {/each}
@@ -319,10 +356,7 @@
           <div class="game-list">
             {#each group.games as game (game.id)}
               <MatchLink
-                class={cn(
-                  "game-row",
-                  game.id === nextUp?.id && "game-row-next",
-                )}
+                class="game-row"
                 href={`/games/${game.id}`}
                 visiblePrefetch={viewportPrefetchGames.includes(game)}
               >
@@ -332,25 +366,7 @@
                     timeTbd={game.startTimeTbd}
                   /><small>{i18n.t(group.label)}</small>
                 </div>
-                <div class="game-opponent game-matchup-stacked">
-                  <small class="game-competition"
-                    >{i18n.t(game.competition)}</small
-                  >
-                  <span class="game-team">
-                    <TeamLogo src={gameTeamLogo(game, "home")} />
-                    <span>{game.homeTeam}</span>
-                  </span>
-                  <span class="game-team">
-                    <TeamLogo src={gameTeamLogo(game, "away")} />
-                    <span>{game.awayTeam}</span>
-                  </span>
-                  {#if game.result}
-                    <span class="game-final">
-                      {i18n.t("Final")}
-                      {game.result.homeScore}&ndash;{game.result.awayScore}
-                    </span>
-                  {/if}
-                </div>
+                {@render matchup(game)}
                 <ChevronRight
                   class="game-chevron"
                   aria-hidden="true"

@@ -48,12 +48,12 @@ export function boardMotion(root: () => HTMLElement) {
     }
     for (const selector of [
       ".next-up-team",
-      ".next-up-header > :not(.next-up-eyebrow)",
+      ".next-up-header",
       ".next-up-detail > *",
       ".slate-filters",
       ".slate-freshness-standalone",
       ".slate-empty",
-      ".slate-hero",
+      ".board-section",
     ]) {
       board.querySelectorAll<HTMLElement>(selector).forEach((node, index) => {
         add(`${selector}:${index}`, node);

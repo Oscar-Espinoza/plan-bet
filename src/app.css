@@ -88,6 +88,7 @@
      active navigation and filters, the selected price and live emphasis.
      Money is never the accent: balances, stakes, prices and returns stay
      chalk, with field/clay only on a settled outcome. */
+  --board-width: 1440px;
   --ink: #07111a;
   --slat: #101b26;
   --slat-raised: #14212d;
@@ -401,7 +402,7 @@ summary,
 
 .topbar-inner {
   display: flex;
-  max-width: 1100px;
+  max-width: var(--board-width);
   align-items: center;
   justify-content: space-between;
   margin: 0 auto;
@@ -428,7 +429,8 @@ summary,
 }
 
 .main-content {
-  max-width: 1100px;
+  --content-width: 1100px;
+  max-width: var(--content-width);
   margin: 0 auto;
   transition: opacity 150ms /* --dur-swap */ var(--ease);
 }
@@ -967,39 +969,15 @@ html.locale-pending .main-content {
 
 .game-row {
   min-width: 0;
-  /* The reference's table: the game reads first and the kickoff is a
-     right-aligned mono column, so a column of times still lines up. */
-}
-
-/* The nearest fixture is painted in its own club colour, the way the
-   reference paints the row for the team whose site you are on. */
-.game-row-next {
-  background: var(--club);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .game-row-next:hover {
-    background: var(--club);
-  }
-}
-
-.game-row-next .team-logo {
-  border-radius: 50%;
-  background: var(--club-on);
-  padding: 1px;
-}
-
-/* Two classes, so this still wins against the per-element colours declared
-   further down the file. Hierarchy on a painted row is size and weight only:
-   a fixed grey for the meta line put 4.26:1 text on Yankees navy. */
-.game-row.game-row-next,
-.game-row.game-row-next * {
-  color: var(--club-on);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .game-row:hover {
     background: var(--slat-raised);
+    border-color: var(--rule-strong);
+  }
+  .game-row:hover .game-chevron {
+    color: var(--chalk);
   }
 }
 
@@ -2156,7 +2134,7 @@ body {
 }
 
 .main-content {
-  width: min(100%, 1100px);
+  width: min(100%, var(--content-width));
   padding: 14px max(16px, var(--gutter));
 }
 
@@ -2218,6 +2196,9 @@ body {
   width: 100%;
 }
 
+.board-controls {
+  display: contents;
+}
 .board-title h1 {
   font: 750 clamp(30px, 4vw, 38px)/1.14 var(--font-display);
   letter-spacing: -0.045em;
@@ -2430,11 +2411,14 @@ body {
   line-height: 1.35;
 }
 
-.game-row-next .game-time,
 .game-row-live .game-time {
   color: var(--club);
 }
 
+.game-competition svg,
+.game-row-live .game-competition {
+  display: none;
+}
 .game-competition {
   color: var(--muted);
   font: 500 12px var(--font-body);
@@ -2492,6 +2476,183 @@ body {
   color: var(--muted);
 }
 
+/* The day groups keep their accessible labels, but their games share one
+   chronological grid. A single match on Thursday leaves room for Friday. */
+@media (min-width: 768px) {
+  .board-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 20px;
+  }
+  .slate-filters {
+    width: clamp(310px, 30vw, 390px);
+    margin: 0;
+  }
+  .slate-chip {
+    font-size: 15px;
+  }
+  .featured {
+    display: grid;
+  }
+  .featured .spotlight {
+    grid-area: 1 / 1;
+    padding: 26px 4%;
+    background-position: center 30%;
+  }
+  .featured .next-up-header {
+    font-size: 13px;
+    letter-spacing: 0.16em;
+  }
+  .featured .clubs {
+    grid-template-columns: minmax(0, 1fr) 220px minmax(0, 1fr);
+    min-height: 156px;
+    margin-top: 0;
+    gap: 12px;
+  }
+  .featured .next-up-team {
+    font-size: clamp(18px, 1.65vw, 24px);
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    gap: 14px;
+    text-wrap: balance;
+  }
+  .featured .next-up-team .team-logo {
+    height: 84px;
+    width: 84px;
+  }
+  .featured .next-up-detail {
+    max-width: none;
+    align-self: start;
+    margin-top: 8px;
+    /* Leave the action its own space even when the date wraps. */
+    padding-bottom: 56px;
+    text-wrap: balance;
+    font-size: 15px;
+    gap: 0;
+  }
+  .featured .next-up-detail strong {
+    font-size: clamp(32px, 3vw, 44px);
+    line-height: 1.3;
+    letter-spacing: -0.04em;
+  }
+  .feature-action.button {
+    grid-area: 1 / 1;
+    place-self: end center;
+    padding: 0 22px;
+    min-height: 44px;
+    margin: 0 0 26px;
+    font-size: 15px;
+  }
+  .board-section {
+    margin: 24px 0 14px;
+  }
+  .board-section h2 {
+    font-size: 23px;
+  }
+  .slate-groups,
+  .live-game-list {
+    grid-template-columns: repeat(auto-fit, minmax(304px, 1fr));
+    gap: 16px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+  }
+  .slate-groups section,
+  .slate-groups .game-list,
+  .game-matchup-stacked {
+    display: contents;
+  }
+  .game-row {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 15px 5px;
+    padding: 14px 15px 16px;
+    background: var(--slat);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      border-color var(--dur-fast) var(--ease);
+  }
+  .game-competition,
+  .game-row-live .game-competition {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    grid-area: 1 / 1 / 2 / -1;
+    padding-right: 22px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: normal;
+  }
+  .game-competition svg {
+    display: block;
+    flex: none;
+  }
+  /* The bundled Yankees mark is navy on transparent. */
+  .board .team-logo img[src="/team-logos/new-york-yankees.svg"] {
+    filter: brightness(0) invert(1);
+  }
+  .game-chevron {
+    grid-area: 1 / 3;
+    justify-self: end;
+    align-self: center;
+  }
+  .game-time {
+    grid-area: 2 / 2;
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding-top: 6px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+  }
+  .game-time small {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .game-team {
+    grid-area: 2 / 3;
+    /* Keep both teams near kickoff when there is just one game. */
+    max-width: 460px;
+    justify-self: start;
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    text-align: center;
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    font-size: 16px;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+  .game-team.home {
+    grid-column: 1;
+    justify-self: end;
+  }
+  .game-team .team-logo {
+    width: 44px;
+    height: 44px;
+  }
+  .game-team > span:last-child {
+    /* The space below kickoff can accommodate longer names. */
+    margin-inline: -9px;
+    min-height: 2.3em;
+  }
+  .game-final {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+}
+
 @media (max-width: 430px) {
   :root {
     --gutter: 12px;
@@ -2518,9 +2679,8 @@ body {
     display: none;
   }
 
-  .board {
-    max-width: 760px;
-    margin-inline: auto;
+  .main-content:has(.board) {
+    --content-width: var(--board-width);
   }
 
   .topbar-nav {
@@ -2532,27 +2692,10 @@ body {
   }
 }
 
-.next-up-header > :last-child {
-  white-space: nowrap;
-}
-
 .mobile-nav-link-active {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-}
-
-.board .game-row.game-row-next,
-.board .game-row.game-row-next * {
-  color: var(--chalk);
-}
-
-.board .game-row.game-row-next .game-time {
-  color: var(--club);
-}
-
-.board .game-row.game-row-next .game-chevron {
-  color: var(--muted);
 }
 
 @media (max-width: 430px) {
