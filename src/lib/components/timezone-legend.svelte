@@ -18,6 +18,5 @@
 {#if zone}
   <p class="slate-tz">
     {i18n.t("All times")} <span>{zone}</span>
-    {i18n.t("· your time")}
   </p>
 {/if}

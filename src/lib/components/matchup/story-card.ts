@@ -122,6 +122,7 @@ export async function makeStory(
           "…",
         );
     }
+    text = text.replace(/…\.+/gu, "…");
     const gif = gifs[i];
     const width = gif && text ? 594 : 838;
     let font = single ? 78 : 60,

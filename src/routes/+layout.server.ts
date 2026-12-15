@@ -62,7 +62,7 @@ export const load: LayoutServerLoad = async (event) => {
     ogDescription: t(OG_DESCRIPTION),
     twitterDescription: t(TWITTER_DESCRIPTION),
     maintenance: event.locals.maintenance,
-    maintenanceMessage: t(MAINTENANCE_MESSAGE, { p0: productName }),
+    maintenanceMessage: t(MAINTENANCE_MESSAGE),
     account: {
       authConfigured,
       ...accountChip,

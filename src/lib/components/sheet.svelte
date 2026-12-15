@@ -11,6 +11,7 @@
   const i18n = useTranslation();
   onMount(() => {
     dialog.showModal();
+    dialog.querySelector("h2")?.focus({ preventScroll: true });
     return () => dialog.close();
   });
 </script>
@@ -25,7 +26,7 @@
 >
   <div class="inside">
     <header>
-      <h2>{title}</h2>
+      <h2 tabindex="-1">{title}</h2>
       <button type="button" aria-label={i18n.t("Close")} onclick={close}
         ><X size={21} /></button
       >
@@ -61,6 +62,7 @@
     margin-bottom: 6px;
   }
   h2 {
+    outline: none;
     font: 750 22px var(--font-display);
     letter-spacing: -0.035em;
   }
@@ -69,7 +71,7 @@
     place-items: center;
     width: 44px;
     height: 44px;
-    margin-right: -10px;
+    margin-right: -4px;
     color: var(--muted);
   }
   @media (min-width: 650px) {

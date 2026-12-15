@@ -305,7 +305,7 @@
   onclick={() => (open ? closePanel() : (open = true))}
 >
   <MessageCircle aria-hidden="true" size={15} />
-  {i18n.t("Buddy")}
+  {i18n.t("Ask Buddy")}
 </Button>
 
 {#if open}

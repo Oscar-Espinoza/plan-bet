@@ -1,5 +1,5 @@
 /**
- * Repeatable performance benchmark for Matchday Plan.
+ * Repeatable performance benchmark for the deployed app.
  *
  * Usage:
  *   pnpm exec tsx scripts/bench.ts local   # D1 query counts, round trips, EXPLAIN, server latency

@@ -524,11 +524,6 @@ html.locale-pending .main-content {
   padding: 1rem 1rem calc(1rem + var(--tour-h));
 }
 
-/* Room for the floating Buddy button, so it never sits on the fine print. */
-.app-shell:has(.buddy-launcher) .app-footer {
-  padding-bottom: 5.5rem;
-}
-
 .app-footer p {
   max-width: 100%;
   margin: 0;
@@ -1566,23 +1561,11 @@ dialog.alert-content[data-closing]::backdrop {
   margin-top: 1.25rem;
 }
 
-/* The same Dialog.Trigger button, floated instead of docked in the topbar.
-   z-40 sits above the page and below .alert-overlay/.buddy-overlay
-   (80) and the skip link (100). Its offset is the sum of whatever bands are
-   actually below it — nav, action bar, tour bar — each measured, so there is
-   no "raised" variant to keep in step with the tour any more. */
-.buddy-launcher {
-  position: absolute;
-  z-index: 40;
-  right: max(1rem, env(safe-area-inset-right));
-  bottom: calc(var(--nav-h) + var(--tour-h) + 0.75rem);
-  /* Floats above the page, same as .alert-content/.buddy-panel — a
-     hairline alone doesn't read as "above" on a near-black ground. */
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
-}
-
-.buddy-launcher-slot {
-  display: contents;
+.button.buddy-launcher {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 44px;
+  margin-bottom: 14px;
 }
 
 .button.buddy-launcher-enter {
@@ -1597,12 +1580,6 @@ dialog.alert-content[data-closing]::backdrop {
 @starting-style {
   .button.buddy-launcher-enter {
     opacity: 0;
-  }
-}
-
-@media (min-width: 1024px) {
-  .buddy-launcher {
-    bottom: calc(var(--tour-h) + 1rem);
   }
 }
 
@@ -1644,7 +1621,7 @@ dialog.buddy-panel:not([open]) {
   background: var(--slat-raised);
   padding: var(--space-4);
   color: var(--chalk);
-  /* Floats above the page, same as .alert-content/.buddy-launcher — a
+  /* Floats above the page, same as .alert-content — a
      hairline alone doesn't read as "above" on a near-black ground. */
   box-shadow: 0 20px 70px rgba(0, 0, 0, 0.5);
   transition: transform var(--dur-sheet) var(--ease-drawer);
@@ -1751,7 +1728,6 @@ dialog.buddy-panel[data-closing] {
 }
 
 @media (min-width: 1024px) {
-  .buddy-launcher,
   .buddy-overlay,
   .buddy-panel {
     position: fixed;

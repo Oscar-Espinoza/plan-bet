@@ -483,6 +483,10 @@ async function main() {
       "after phase",
       String([afterMain.status, afterReply.status, afterDupReply.status]),
     );
+  // Do not leave a synthetic final with no result for the settlement scenario.
+  d1(
+    `update games set summary=json_set(summary, '$.status', 'scheduled') where canonical_id=${sqlString(canonicalId)}`,
+  );
   if (failures.length === 0) {
     console.log("COMMENTS SCENARIO OK");
   } else {

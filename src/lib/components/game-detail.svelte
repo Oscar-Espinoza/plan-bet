@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import type { MatchView } from "#lib/shared/game-view";
   import { useTranslation } from "./language.svelte";
+  import BuddyLauncher from "./buddy-launcher.svelte";
   import ContextBlocks from "./matchup/context-blocks.svelte";
   import Scorebug from "./matchup/scorebug.svelte";
   import ChartNoAxesColumn from "@lucide/svelte/icons/chart-no-axes-column";
@@ -21,18 +22,17 @@
     {@render wageringPanel?.()}
   </div>
   {@render socialPanel?.()}
-  {#if view.blocks.length}
-    <details class="match-facts">
-      <summary
-        ><ChartNoAxesColumn size={19} />{i18n.t("Match information")}</summary
-      >
-      <ContextBlocks
-        blocks={view.blocks}
-        homeTeam={view.identity.homeTeam}
-        awayTeam={view.identity.awayTeam}
-      />
-    </details>
-  {/if}
+  <details class="match-facts">
+    <summary
+      ><ChartNoAxesColumn size={19} />{i18n.t("Match information")}</summary
+    >
+    <BuddyLauncher />
+    <ContextBlocks
+      blocks={view.blocks}
+      homeTeam={view.identity.homeTeam}
+      awayTeam={view.identity.awayTeam}
+    />
+  </details>
 </div>
 
 <style>

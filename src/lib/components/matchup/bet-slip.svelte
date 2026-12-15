@@ -103,7 +103,9 @@
 
   let stakeText = $state(String(MIN_STAKE));
   const stake = $derived(Number.parseInt(stakeText, 10) || 0);
-  let groupId = $state(untrack(() => preferred));
+  // A manual slip choice lasts until the match switcher changes group.
+  // The immutable request below owns the group during submission.
+  let groupId = $derived(preferred);
   let confirmation = $state("");
   let error = $state("");
   let pending = $state(false);

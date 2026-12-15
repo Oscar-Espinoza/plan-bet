@@ -55,7 +55,7 @@
         {i18n.t("Opening Buddy…")}
       {:else}
         <MessageCircle aria-hidden="true" size={15} />
-        {i18n.t("Buddy")}
+        {i18n.t("Ask Buddy")}
       {/if}
     </Button>
   {/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
   import { refreshAll } from "$app/navigation";
   import Flame from "@lucide/svelte/icons/flame";
   import Help from "@lucide/svelte/icons/circle-help";
@@ -41,6 +41,21 @@
     active: boolean;
   } = $props();
   const i18n = useTranslation();
+  let mounted = false;
+  onMount(() => {
+    mounted = true;
+  });
+  function animateArrival(node: HTMLElement) {
+    if (mounted && active) node.classList.add("arrived");
+  }
+  function searchKey(value: string) {
+    return value
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .replace(/(.)\1+/gu, "$1");
+  }
   const tr = (en: string, es: string) => (i18n.locale === "es" ? es : en);
   const kinds: ReactionKind[] = [...quickKinds, "shame", "slander"];
   const phases = ["before", "after"] as const;
@@ -254,6 +269,7 @@
   {@const hue =
     (m.userId.charCodeAt(0) * 13 + m.userId.charCodeAt(1) * 7) % 360}
   <article
+    use:animateArrival
     class:hot={hot && !nested}
     class:nested
     class:mine={m.userId === viewerId}
@@ -279,6 +295,7 @@
         {#if m.gif !== null}
           <button
             class="sticker"
+            class:alone={!m.body}
             onclick={() => {
               playing = "";
               void tick().then(() => (playing = m.id));
@@ -316,7 +333,8 @@
             disabled={blocked(m, k)}
             onclick={() => react(m, k)}
           >
-            {#key r.count}<span>{symbols[k]}</span>{/key}{r.count}
+            {#key r.count}<span use:animateArrival>{symbols[k]}</span
+              >{/key}{r.count}
           </button>
         {/each}
         <button
@@ -363,7 +381,7 @@
       {@const before = moment === "before"}
       {@const list = history.roots.filter((c) => c.phase === moment)}
       {@const folded = before && phase === "after" && !expanded}
-      <div class:unlock={!before}>
+      <div use:animateArrival class:unlock={!before}>
         {#if !before && result}
           <div class="whistle">
             <TeamLogo src={view.identity.homeTeamLogo} />{result.homeScore} – {result.awayScore}<TeamLogo
@@ -413,12 +431,22 @@
           "Los comentarios vuelven al final del partido.",
         )}
       </p>
-    {:else if own && !reply}<p>
+    {:else if own && !reply}<button
+        class="posted"
+        onclick={() => {
+          document
+            .getElementById("message-" + own?.id)
+            ?.scrollIntoView({
+              block: "center",
+              behavior: reducedMotion() ? "instant" : "smooth",
+            });
+        }}
+      >
         <Check size={16} />{tr(
           "Already posted · reply to someone",
           "Ya comentaste · respondé a alguien",
         )}
-      </p>
+      </button>
     {:else}
       {#if reply}<div class="answer">
           <Reply size={18} />
@@ -524,7 +552,7 @@
       />
       <div class="gallery">
         {#each stickers as title, id (id)}
-          {#if title.includes(search.toUpperCase())}<button
+          {#if searchKey(title).includes(searchKey(search))}<button
               onclick={() => {
                 update(draft.body, id);
                 close();
@@ -771,6 +799,10 @@
   img {
     border-radius: 10px;
   }
+  .sticker.alone {
+    float: none;
+    margin: 5px 2px;
+  }
   .sticker img {
     border: 2px solid var(--chalk);
   }
@@ -810,7 +842,9 @@
     border-top: 1px solid var(--rule);
     z-index: 3;
   }
-  .dock p {
+  .dock p,
+  .dock .posted {
+    width: 100%;
     font-size: 14px;
     color: var(--muted);
     min-height: 42px;
@@ -897,14 +931,14 @@
     font-size: 16px;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .rx span {
+    .rx span:global(.arrived) {
       animation: pop 0.24s var(--ease);
     }
-    .nested,
+    .nested:global(.arrived),
     .answer {
       animation: reply 0.22s var(--ease);
     }
-    .unlock {
+    .unlock:global(.arrived) {
       animation: unlock 0.34s var(--ease);
     }
     @keyframes pop {

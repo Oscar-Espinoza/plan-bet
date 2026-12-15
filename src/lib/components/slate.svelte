@@ -65,7 +65,6 @@
     if (!fmt) {
       fmt = new Intl.DateTimeFormat(language, {
         timeZone: tz,
-        weekday: "long",
         month: "short",
         day: "numeric",
       });
