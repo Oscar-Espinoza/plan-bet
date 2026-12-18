@@ -14,6 +14,7 @@
     "MATCHDAY_DATA_MODE": "live",
     "MATCHDAY_MAINTENANCE": "0",
     "PUBLIC_SITE_URL": "https://telodije.tendo.ar",
+    "EMAIL_FROM": "Te lo dije <no-reply@mail.tendo.ar>",
     // Remove once both provider consoles accept the new callback URLs.
     "OAUTH_CALLBACK_ORIGIN": "https://matchday.tendo.ar",
   },
