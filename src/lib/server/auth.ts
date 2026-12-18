@@ -73,9 +73,7 @@ function buildSocialProviders() {
   const providers: NonNullable<
     Parameters<typeof betterAuth>[0]["socialProviders"]
   > = {};
-  // The old host forwards the original callback path and query to this
-  // Worker. Better Auth uses this same URI for authorization and exchange.
-  const callbackOrigin = envString("OAUTH_CALLBACK_ORIGIN") || siteBaseUrl();
+  const callbackOrigin = siteBaseUrl();
   const googleId = envString("AUTH_GOOGLE_ID");
   const googleSecret = envString("AUTH_GOOGLE_SECRET");
   if (googleId && googleSecret) {

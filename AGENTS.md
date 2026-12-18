@@ -3,7 +3,7 @@
 Matchday Plan (repo `plan-bet`): a free-to-play wager simulator on fictional credits for upcoming fixtures of four teams
 (Real Madrid, Barcelona, Yankees, Red Sox), with source-backed context and an AI buddy. SvelteKit 3 (Svelte 5) on
 Cloudflare Workers + D1 + KV, Drizzle, Better Auth, a separate jobs Worker (`workers/jobs`); pnpm 11, Node 24.18.1.
-Production is `matchday.tendo.ar` (Cloudflare). `legacy/` is the old Next.js/Neon/Vercel app, kept only as a behaviour
+Production is `telodije.tendo.ar` (Cloudflare). `legacy/` is the old Next.js/Neon/Vercel app, kept only as a behaviour
 reference; don't edit or run it. Side project: move fast.
 
 ## Run and verify
