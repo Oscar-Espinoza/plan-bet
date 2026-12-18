@@ -458,6 +458,67 @@ async function main() {
       )
       .all();
     check(Number(raw[0]?.n) === 0, "quota rows hold only hashes", raw);
+
+    // 9. Malformed emails (including padded or double-dot addresses) burn no quota.
+    const countQuota = () =>
+      Number(
+        db.prepare("SELECT count(*) AS n FROM email_code_requests").all()[0]?.n,
+      );
+    const beforeBad = countQuota();
+    const paddedBad = await sendCode(" ct@example.com ");
+    const doubleDotBad = await sendCode("a..b@example.com");
+    const afterBad = countQuota();
+    check(
+      paddedBad.status === 400 &&
+        paddedBad.json?.code === "INVALID_EMAIL" &&
+        doubleDotBad.status === 400 &&
+        doubleDotBad.json?.code === "INVALID_EMAIL" &&
+        afterBad === beforeBad,
+      "malformed emails return INVALID_EMAIL and burn no quota",
+      {
+        padded: paddedBad.status,
+        doubleDot: doubleDotBad.status,
+        delta: afterBad - beforeBad,
+      },
+    );
+
+    // 10. Malicious callbackUrl values fall back to /you (no open redirect or 500).
+    const badCallbacks = [
+      "/.//evil.com",
+      "https://matchday.invalid//evil.com",
+      "https://matchday.invalid/\\evil.com",
+      "/\\evil.com",
+      "/%2f/evil.com",
+    ];
+    const signedOutBad: string[] = [];
+    for (const cb of badCallbacks) {
+      const res = await fetch(
+        `${BASE}/sign-in/__data.json?callbackUrl=${encodeURIComponent(cb)}`,
+      );
+      const text = await res.text();
+      if (res.status !== 200 || text.includes("evil.com")) {
+        signedOutBad.push(`${cb} -> ${res.status} ${text.slice(0, 120)}`);
+      }
+    }
+    check(
+      signedOutBad.length === 0,
+      "signed-out /sign-in rejects protocol-relative and external callbackUrls",
+      signedOutBad,
+    );
+    const sessionCookie = ghSignIn.cookie.split(";")[0] ?? "";
+    const signedInRedirect = await fetch(
+      `${BASE}/sign-in?callbackUrl=${encodeURIComponent("/.//evil.com")}`,
+      { headers: { cookie: sessionCookie }, redirect: "manual" },
+    );
+    check(
+      signedInRedirect.status === 303 &&
+        signedInRedirect.headers.get("location") === "/you",
+      "signed-in /sign-in redirects bad callbackUrl to /you",
+      {
+        status: signedInRedirect.status,
+        location: signedInRedirect.headers.get("location"),
+      },
+    );
     db.close();
   } finally {
     if (server?.pid) {

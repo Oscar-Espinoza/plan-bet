@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import { sveltekitCookies } from "better-auth/svelte-kit";
 import type { RequestEvent } from "@sveltejs/kit";
+import { z } from "zod";
 import {
   configuredProviderNames,
   isAuthConfigured,
@@ -29,7 +30,7 @@ const EMAIL_CODE_SECONDS = 10 * 60;
 const EMAIL_CODE_ATTEMPTS = 5;
 const SEND_CODE_PATH = "/email-otp/send-verification-otp";
 const SIGN_IN_CODE_PATH = "/sign-in/email-otp";
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_SCHEMA = z.email();
 
 export type AccountResult =
   | {
@@ -135,10 +136,10 @@ const emailCodeGate = createAuthMiddleware(async (ctx) => {
   if (body?.type !== "sign-in") {
     throw new APIError("BAD_REQUEST", { message: "Invalid OTP type" });
   }
-  const email =
-    typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  // Malformed input is left for the endpoint to reject and burns no quota.
-  if (!EMAIL_SHAPE.test(email)) return;
+  const email = typeof body.email === "string" ? body.email.toLowerCase() : "";
+  // Match Better Auth's untrimmed z.email() check so malformed input is left
+  // for the endpoint to reject and burns no quota.
+  if (!EMAIL_SCHEMA.safeParse(email).success) return;
   const ip = ctx.request?.headers.get("cf-connecting-ip")?.trim() || null;
   if (!ip && !isLocalOrigin()) {
     // Cloudflare always sets it. Without one there is no per-IP cap to apply.

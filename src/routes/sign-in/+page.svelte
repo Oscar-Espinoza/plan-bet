@@ -266,10 +266,16 @@
               autocomplete="one-time-code"
               enterkeyhint="go"
               pattern="[0-9]*"
-              maxlength="6"
               placeholder="000000"
               bind:this={codeInput}
-              bind:value={code}
+              value={code}
+              oninput={(event) => {
+                const digits = event.currentTarget.value
+                  .replace(/\D/g, "")
+                  .slice(0, 6);
+                code = digits;
+                event.currentTarget.value = digits;
+              }}
               required
             />
             <Button
