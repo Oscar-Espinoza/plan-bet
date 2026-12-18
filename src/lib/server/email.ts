@@ -1,4 +1,5 @@
 import { logEvent } from "./logger";
+import { providerEnv } from "./providers/worker-env";
 
 const SEND_TIMEOUT_MS = 5000;
 
@@ -23,9 +24,7 @@ export function appBaseUrl(): string {
  * ever needed.
  */
 export function isEmailConfigured(): boolean {
-  return Boolean(
-    process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim(),
-  );
+  return Boolean(providerEnv("RESEND_API_KEY") && providerEnv("EMAIL_FROM"));
 }
 
 export async function sendEmail(input: {
@@ -33,8 +32,8 @@ export async function sendEmail(input: {
   subject: string;
   text: string;
 }): Promise<SendEmailResult> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.EMAIL_FROM?.trim();
+  const apiKey = providerEnv("RESEND_API_KEY");
+  const from = providerEnv("EMAIL_FROM");
   if (!isEmailConfigured() || !apiKey || !from) {
     logEvent("info", "email_skipped", { reason: "unconfigured" });
     return { sent: false, reason: "unconfigured" };

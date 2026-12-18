@@ -3,6 +3,7 @@ import { safeCallbackUrl } from "#lib/server/api-request";
 import {
   configuredProviderNames,
   isAuthConfigured,
+  isEmailCodeConfigured,
   requireAccount,
 } from "#lib/server/auth";
 import { getTranslation } from "#lib/server/locale";
@@ -24,6 +25,7 @@ export const load: PageServerLoad = async (event) => {
   return {
     authConfigured: isAuthConfigured(),
     providers: configuredProviderNames(),
+    emailCode: isEmailCodeConfigured(),
     callbackUrl,
     error,
     title: t("Sign in"),

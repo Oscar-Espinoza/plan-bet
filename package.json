@@ -33,7 +33,8 @@
     "verify:races": "tsx scripts/verify/race-scenario.ts",
     "verify:buddy": "node --experimental-strip-types scripts/verify/buddy-scenario.ts",
     "jobs:dev": "wrangler dev --config workers/jobs/wrangler.jsonc --env preview",
-    "jobs:deploy:preview": "wrangler deploy --config workers/jobs/wrangler.jsonc --env preview"
+    "jobs:deploy:preview": "wrangler deploy --config workers/jobs/wrangler.jsonc --env preview",
+    "verify:auth": "tsx scripts/verify/auth-code-scenario.ts"
   },
   "dependencies": {
     "@lucide/svelte": "^1.66.0",

@@ -715,3 +715,24 @@ export const commentReactions = sqliteTable(
     check("comment_reactions_kind_check", oneOf(t.kind, quickKinds)),
   ],
 );
+
+/**
+ * One row per accepted sign-in code request. Only keyed HMACs of the email
+ * and the client IP are kept, never the raw values. The quota is the WHERE of
+ * one conditional insert (see `claimEmailCodeRequest`); rows past a day are
+ * pruned on the next request.
+ */
+export const emailCodeRequests = sqliteTable(
+  "email_code_requests",
+  {
+    id: rowId(),
+    emailHash: text("email_hash").notNull(),
+    ipHash: text("ip_hash").notNull(),
+    createdAt: requiredNow("created_at"),
+  },
+  (table) => [
+    index("email_code_requests_email_idx").on(table.emailHash, table.createdAt),
+    index("email_code_requests_ip_idx").on(table.ipHash, table.createdAt),
+    index("email_code_requests_created_idx").on(table.createdAt),
+  ],
+);

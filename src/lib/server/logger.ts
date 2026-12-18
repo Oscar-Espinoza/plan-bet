@@ -43,7 +43,6 @@ const SECRET_ENV_VARS = [
   "CRON_SECRET",
   "RESEND_API_KEY",
   "AUTH_SECRET",
-  "AUTH_GITHUB_SECRET",
   "AUTH_GOOGLE_SECRET",
 ] as const;
 

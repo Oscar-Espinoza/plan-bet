@@ -11,7 +11,7 @@ reference; don't edit or run it. Side project: move fast.
 - `pnpm dev`; `pnpm check` is the full local gate (format:check, lint, svelte-check, build, bundle budgets) and prints
   `CHECK OK <sha>`. Targeted: `pnpm lint`, `pnpm typecheck`, `pnpm format` before committing, `.claude/fast-check <files>`.
 - No test suite: money and race rules are checked by scenario scripts: `pnpm verify:races` (throwaway local D1, ~6 s),
-  `verify:money`, `verify:groups`, `verify:comments`, `verify:settle`, `verify:buddy` (the ones taking `--base` in
+  `verify:money`, `verify:groups`, `verify:comments`, `verify:settle`, `verify:buddy`, `verify:auth` (email-code sign-in; needs `pnpm build`) (the ones taking `--base` in
   `package.json` need a running `wrangler dev` on that port). Don't add test suites, Playwright or validation docs.
 - After a schema change: `pnpm db:generate`, then `pnpm db:migrate:local` (local D1 under `--env preview`).
 - UI changes: check the page at phone width (320–430px) and in Spanish. `node scripts/doc-budget.mjs <url>` fails when a

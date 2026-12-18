@@ -8,32 +8,43 @@ function envSecret(name: string): string | undefined {
   return process.env[name]?.trim();
 }
 
+function hasSessionStore(): boolean {
+  return Boolean(envSecret("BETTER_AUTH_SECRET")) && isDatabaseConfigured();
+}
+
 /**
  * Empty unless sign-in as a whole is configured: provider credentials alone
  * cannot sign anyone in without BETTER_AUTH_SECRET and a database to hold the
  * session.
  */
-export function configuredProviderNames(): Array<"github" | "google"> {
-  if (!envSecret("BETTER_AUTH_SECRET") || !isDatabaseConfigured()) return [];
-  const names: Array<"github" | "google"> = [];
-  if (envSecret("AUTH_GITHUB_ID") && envSecret("AUTH_GITHUB_SECRET")) {
-    names.push("github");
-  }
+export function configuredProviderNames(): Array<"google"> {
+  if (!hasSessionStore()) return [];
   if (envSecret("AUTH_GOOGLE_ID") && envSecret("AUTH_GOOGLE_SECRET")) {
-    names.push("google");
+    return ["google"];
   }
-  return names;
-}
-
-/** Spec §3.8: secret, at least one OAuth provider, and the D1 binding. */
-export function isAuthConfigured(): boolean {
-  return configuredProviderNames().length > 0;
+  return [];
 }
 
 /**
- * Both providers link on a shared email, which is only as safe as the
- * provider's claim that the user actually owns that address. Google states it
- * outright in the ID token, so require the claim rather than assume it.
+ * Email-code sign-in needs a way to deliver the code. Without RESEND_API_KEY
+ * and EMAIL_FROM the option is not offered at all.
+ */
+export function isEmailCodeConfigured(): boolean {
+  return (
+    hasSessionStore() &&
+    Boolean(envSecret("RESEND_API_KEY") && envSecret("EMAIL_FROM"))
+  );
+}
+
+/** Secret, the D1 binding, and at least one way to sign in. */
+export function isAuthConfigured(): boolean {
+  return configuredProviderNames().length > 0 || isEmailCodeConfigured();
+}
+
+/**
+ * Google links to an existing user on a shared email, which is only as safe
+ * as Google's claim that the user owns that address. Google states it in the
+ * ID token, so require the claim rather than assume it.
  */
 export function isTrustedProviderEmail(
   provider: string,
